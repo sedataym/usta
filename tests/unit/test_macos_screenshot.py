@@ -109,3 +109,168 @@ class MacOSCaptureTests(unittest.TestCase):
         self.assertEqual(errors, ["Screen Recording unavailable"])
         self.assertEqual(capture.capture.call_count, 1)
         capture.close.assert_called_once()
+
+
+class MacOSWindowCaptureTests(unittest.TestCase):
+    def native_modules(self, *, windows=(7,), display_origin=(100, 50)):
+        data = io.BytesIO()
+        Image.new("RGB", (80, 40), "white").save(data, format="PNG")
+        bitmap = Mock()
+        bitmap.representationUsingType_properties_.return_value = data.getvalue()
+        appkit = Mock(NSBitmapImageFileTypePNG=4)
+        appkit.NSBitmapImageRep.alloc.return_value.initWithCGImage_.return_value = bitmap
+        quartz = SimpleNamespace(
+            CGPreflightScreenCaptureAccess=Mock(return_value=True),
+            CGRequestScreenCaptureAccess=Mock(),
+            CGRectMake=lambda x, y, width, height: ((x, y), (width, height)),
+            CGPointMake=lambda x, y: (x, y),
+            CGRectContainsPoint=lambda frame, point: True,
+        )
+        display = Mock()
+        display.frame.return_value = SimpleNamespace(
+            origin=SimpleNamespace(x=display_origin[0], y=display_origin[1])
+        )
+        sc_windows = [Mock(windowID=Mock(return_value=wid)) for wid in windows]
+        content = Mock()
+        content.windows.return_value = sc_windows
+        content.displays.return_value = [display]
+        shareable = Mock()
+        shareable.getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler_.side_effect = (  # noqa: E501
+            lambda desktop, on_screen, callback: callback(content, None)
+        )
+        content_filter = Mock()
+        content_filter.pointPixelScale.return_value = 2.0
+        sc_filter = Mock()
+        sc_filter.alloc.return_value.initWithDisplay_includingWindows_.return_value = content_filter
+        config = Mock()
+        sc_config = Mock()
+        sc_config.alloc.return_value.init.return_value = config
+        manager = Mock()
+        manager.captureImageWithFilter_configuration_completionHandler_.side_effect = (
+            lambda flt, cfg, callback: callback(object(), None)
+        )
+        sck = SimpleNamespace(
+            SCScreenshotManager=manager,
+            SCShareableContent=shareable,
+            SCContentFilter=sc_filter,
+            SCStreamConfiguration=sc_config,
+            SCStreamErrorUserDeclined=-3801,
+        )
+        modules = {
+            "Quartz": quartz,
+            "ScreenCaptureKit": sck,
+            "AppKit": appkit,
+            "objc": SimpleNamespace(autorelease_pool=nullcontext),
+        }
+        return modules, SimpleNamespace(
+            manager=manager,
+            shareable=shareable,
+            sc_filter=sc_filter,
+            config=config,
+            display=display,
+            sc_windows=sc_windows,
+        )
+
+    def test_selected_window_captures_only_that_window_in_display_coordinates(self):
+        modules, native = self.native_modules(windows=(3, 7))
+        engine = MacOSScreenshot()
+        engine.set_target_window(7)
+        with tempfile.TemporaryDirectory() as directory, patch.dict("sys.modules", modules):
+            output = Path(directory) / "capture.png"
+            for _ in range(2):
+                self.assertTrue(engine.capture(QRect(140, 90, 40, 20), str(output), 2))
+            with Image.open(output) as image:
+                self.assertEqual(image.size, (80, 40))
+        native.sc_filter.alloc.return_value.initWithDisplay_includingWindows_.assert_called_once_with(
+            native.display, [native.sc_windows[1]]
+        )
+        native.config.setSourceRect_.assert_called_with(((40, 40), (40, 20)))
+        native.config.setWidth_.assert_called_with(80)
+        native.config.setHeight_.assert_called_with(40)
+        native.manager.captureImageInRect_completionHandler_.assert_not_called()
+        self.assertEqual(
+            native.manager.captureImageWithFilter_configuration_completionHandler_.call_count, 2
+        )
+        # The window lookup is cached between frames.
+        self.assertEqual(
+            native.shareable.getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler_.call_count,  # noqa: E501
+            1,
+        )
+
+    def test_closed_window_is_a_fatal_capture_error(self):
+        modules, native = self.native_modules(windows=(3,))
+        engine = MacOSScreenshot()
+        engine.set_target_window(7)
+        with patch.dict("sys.modules", modules):
+            with self.assertRaises(ScreenCaptureError):
+                engine.capture(QRect(0, 0, 40, 20), "unused")
+        native.manager.captureImageWithFilter_configuration_completionHandler_.assert_not_called()
+
+    def test_clearing_the_window_returns_to_whole_screen_capture(self):
+        modules, native = self.native_modules()
+        native.manager.captureImageInRect_completionHandler_.side_effect = lambda rect, callback: (
+            callback(object(), None)
+        )
+        engine = MacOSScreenshot()
+        engine.set_target_window(7)
+        engine.set_target_window(None)
+        with tempfile.TemporaryDirectory() as directory, patch.dict("sys.modules", modules):
+            self.assertTrue(engine.capture(QRect(0, 0, 40, 20), str(Path(directory) / "c.png")))
+        native.manager.captureImageInRect_completionHandler_.assert_called_once()
+        native.manager.captureImageWithFilter_configuration_completionHandler_.assert_not_called()
+
+    def test_list_windows_skips_own_process_overlays_and_tiny_windows(self):
+        import os
+
+        from usta.core.screenshot.macos_screenshot import list_windows
+
+        def info(number, owner, layer=0, pid=1, name="", width=800, height=600):
+            return {
+                "kCGWindowNumber": number,
+                "kCGWindowOwnerName": owner,
+                "kCGWindowLayer": layer,
+                "kCGWindowOwnerPID": pid,
+                "kCGWindowName": name,
+                "kCGWindowBounds": {"Width": width, "Height": height},
+            }
+
+        quartz = SimpleNamespace(
+            kCGWindowListOptionOnScreenOnly=1,
+            kCGWindowListExcludeDesktopElements=16,
+            kCGNullWindowID=0,
+            CGWindowListCopyWindowInfo=Mock(
+                return_value=[
+                    info(1, "Game", name="Level 1"),
+                    info(2, "USTA", pid=os.getpid()),
+                    info(3, "Menubar", layer=25),
+                    info(4, "Dock"),
+                    info(5, "Tiny", width=10),
+                    info(6, "Video"),
+                ]
+            ),
+        )
+        with patch.dict("sys.modules", {"Quartz": quartz}):
+            windows = list_windows()
+        self.assertEqual([w.window_id for w in windows], [1, 6])
+        self.assertEqual(windows[0].label, "Game — Level 1  (800×600)")
+        self.assertEqual(windows[1].label, "Video  (800×600)")
+
+    def test_pipeline_applies_selected_window_to_capture_engine(self):
+        from dataclasses import replace
+
+        capture = Mock()
+        capture.capture.return_value = False
+        pipeline = Pipeline(
+            capture_factory=lambda name: capture,
+            publisher=Mock(),
+            image_path="unused",
+            ocr_factory=Mock,
+            on_translation=Mock(),
+            on_error=Mock(),
+        )
+        self.addCleanup(pipeline.close)
+        pipeline.configure(replace(pipeline.settings, capture_window_id=42))
+        capture.capture.side_effect = lambda *args: pipeline.stop() or False
+        pipeline.start()
+        pipeline.run()
+        capture.set_target_window.assert_called_with(42)

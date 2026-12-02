@@ -79,6 +79,7 @@ class ControlPanel(QWidget):
         self.setWindowFlags(self.windowFlags() | Qt.MSWindowsFixedSizeDialogHint)
         self.setWindowFlag(Qt.WindowMaximizeButtonHint, False)
         self._macos_hotkey_window = None
+        self._macos_popups = None
         if OS == "Darwin":
             from usta.ui.platform.macos.hotkeys import MacOSHotkeyWindow
 
@@ -87,6 +88,10 @@ class ControlPanel(QWidget):
             self.setAttribute(Qt.WA_MacAlwaysShowToolWindow, True)
             self.setAttribute(Qt.WA_ShowWithoutActivating, True)
             self._macos_hotkey_window = MacOSHotkeyWindow(self)
+            from usta.ui.platform.macos.fullscreen_popups import MacOSFullscreenPopups
+
+            # Combo lists and dialogs must open in a fullscreen Space like the panel.
+            self._macos_popups = MacOSFullscreenPopups(QApplication.instance())
         self._normal_window_flags = self.windowFlags()
 
         layout = QVBoxLayout(self)
@@ -391,9 +396,17 @@ class ControlPanel(QWidget):
         self.controller.set_languages(source_code, target_code)
         self.save_settings()
 
+    def _get_color(self, initial):
+        if OS == "Darwin":
+            # macOS' shared NSColorPanel would switch away from a fullscreen Space.
+            return QColorDialog.getColor(
+                QColor(initial), self, "", QColorDialog.DontUseNativeDialog
+            )
+        return QColorDialog.getColor(QColor(initial), self)
+
     def choose_color(self):
         # Parent dialogs to the Tool panel so closing them cannot quit the app.
-        color = QColorDialog.getColor(QColor(self.overlay.font_color), self)
+        color = self._get_color(self.overlay.font_color)
         if color.isValid():
             color_name = color.name()
             self.overlay.set_font_color(color_name)
@@ -403,7 +416,7 @@ class ControlPanel(QWidget):
             self.save_settings()
 
     def choose_bg_color(self):
-        color = QColorDialog.getColor(QColor(self.overlay.bg_color), self)
+        color = self._get_color(self.overlay.bg_color)
         if color.isValid():
             color_name = color.name()
             self.overlay.set_bg_color(color_name)
@@ -498,6 +511,13 @@ class ControlPanel(QWidget):
             self._region_selecting = False
 
     def start(self):
+        if OS == "Darwin" and not self.worker.isRunning():
+            from usta.ui.platform.macos.window_picker import choose_capture_window
+
+            window_id = choose_capture_window(self)
+            if window_id is None:
+                return
+            self.controller.set_capture_window(window_id)
         self.overlay.set_mode(True)
         self.controller.start()
 
@@ -531,6 +551,8 @@ class ControlPanel(QWidget):
         self.worker.close()
         if self._macos_hotkey_window is not None:
             self._macos_hotkey_window.stop()
+        if self._macos_popups is not None:
+            self._macos_popups.close()
         self.region_controller.restore_timer.stop()
         self.hotkey_controller.close()
         self.controller.stop()

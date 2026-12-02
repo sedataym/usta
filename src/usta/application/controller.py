@@ -32,6 +32,9 @@ class ApplicationController:
     def set_screenshot_engine(self, name):
         self.worker.set_screenshot_engine(name)
 
+    def set_capture_window(self, window_id):
+        self.worker.set_capture_window(window_id)
+
     def set_languages(self, source, target):
         self.worker.set_languages(source, target)
 

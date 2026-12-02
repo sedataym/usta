@@ -311,3 +311,15 @@ msgstr "Bölge"
 
 msgid "You can access the USTA menu here."
 msgstr "USTA menüsüne buradan ulaşabilirsiniz."
+
+#: src/usta/ui/platform/macos/window_picker.py
+msgid "Capture Source"
+msgstr "Yakalama Kaynağı"
+
+#: src/usta/ui/platform/macos/window_picker.py
+msgid "Choose what to capture:"
+msgstr "Neyin yakalanacağını seçin:"
+
+#: src/usta/ui/platform/macos/window_picker.py
+msgid "🖥 Entire Screen"
+msgstr "🖥 Tüm Ekran"
