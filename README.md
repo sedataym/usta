@@ -233,7 +233,7 @@ See [CONTRIBUTING](CONTRIBUTING.md) for development setup, tests and code standa
 ## 🛠️ Tech Stack
 * **GUI:** PySide6
 * **OCR:** pytesseract, easyocr
-* **Translation:** googletrans, DeepL API
+* **Translation:** Google Translate (via curl_cffi), DeepL API
 * **Desktop Environments:** KDE Plasma (optimized) / GNOME
 
 ## System tray and window shortcuts

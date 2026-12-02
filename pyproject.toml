@@ -27,7 +27,7 @@ dependencies = [
     "onnxruntime>=1.17.0",
     "deepl>=1.0.0",
     "pynput>=1.7.6",
-    "googletrans==4.0.2",
+    "curl_cffi>=0.7.0",
     "python-dotenv>=1.0.0",
     "Pillow>=10.0.0",
     "dbus-next>=0.2.3; sys_platform == 'linux'",
