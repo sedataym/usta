@@ -327,3 +327,15 @@ msgstr "Область"
 
 msgid "You can access the USTA menu here."
 msgstr "Меню USTA доступне тут."
+
+#: src/usta/ui/platform/macos/window_picker.py
+msgid "Capture Source"
+msgstr "Джерело захоплення"
+
+#: src/usta/ui/platform/macos/window_picker.py
+msgid "Choose what to capture:"
+msgstr "Виберіть, що захоплювати:"
+
+#: src/usta/ui/platform/macos/window_picker.py
+msgid "🖥 Entire Screen"
+msgstr "🖥 Увесь екран"

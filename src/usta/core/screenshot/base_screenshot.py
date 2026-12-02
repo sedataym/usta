@@ -9,5 +9,8 @@ class BaseScreenshot(ABC):
         """Captures a screenshot of the specified region, applying DPI scaling if needed."""
         pass
 
+    def set_target_window(self, window_id: int | None) -> None:
+        """Restrict capture to one window; None captures everything on screen."""
+
     def close(self) -> None:
         """Release resources; stateless backends need no cleanup."""

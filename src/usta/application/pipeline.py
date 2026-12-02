@@ -152,6 +152,7 @@ class Pipeline:
                                 capture.close()
                             capture = self.capture_factory(settings.screenshot_engine)
                             capture_name = settings.screenshot_engine
+                        capture.set_target_window(settings.capture_window_id or None)
                         ocr.set_engine(settings.ocr_engine)
                         ocr.set_language(
                             get_language_code(settings.source_lang, settings.source_lang)

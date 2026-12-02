@@ -74,3 +74,5 @@ class AppSettings(Preset):
     screenshot_engine: str = "Portal"
     settings_topmost_hotkey: str = "<shift>+<alt>+m"
     temporary_region_hotkey: str = "<shift>+<alt>+r"
+    # Window to restrict capture to (macOS window number); 0 captures the whole screen.
+    capture_window_id: int = 0

@@ -498,6 +498,13 @@ class ControlPanel(QWidget):
             self._region_selecting = False
 
     def start(self):
+        if OS == "Darwin" and not self.worker.isRunning():
+            from usta.ui.platform.macos.window_picker import choose_capture_window
+
+            window_id = choose_capture_window(self)
+            if window_id is None:
+                return
+            self.controller.set_capture_window(window_id)
         self.overlay.set_mode(True)
         self.controller.start()
 

@@ -104,6 +104,11 @@ class OCRWorker(QThread):
     def set_screenshot_engine(self, name):
         self.pipeline.configure(replace(self.pipeline.settings, screenshot_engine=name))
 
+    def set_capture_window(self, window_id):
+        self.pipeline.configure(
+            replace(self.pipeline.settings, capture_window_id=int(window_id or 0))
+        )
+
     def set_languages(self, source, target):
         self.pipeline.configure(
             replace(self.pipeline.settings, source_lang=source, target_lang=target)
