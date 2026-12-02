@@ -67,7 +67,5 @@ class GoogleEngine(BaseTranslator):
                 "translation", "Google translation returned an unexpected response."
             ) from e
         if not translated:
-            raise EngineError(
-                "translation", "Google translation returned an unexpected response."
-            )
+            raise EngineError("translation", "Google translation returned an unexpected response.")
         return translated

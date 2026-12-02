@@ -40,7 +40,9 @@ class GoogleEngineTests(unittest.TestCase):
             "en",
         ]
         engine, _ = engine_with(FakeResponse(200, payload))
-        self.assertEqual(engine.translate("Open the door. Take the key."), "Kapıyı aç. Anahtarı al.")
+        self.assertEqual(
+            engine.translate("Open the door. Take the key."), "Kapıyı aç. Anahtarı al."
+        )
 
     def test_sends_selected_languages(self):
         engine, session = engine_with(FakeResponse(200, [[["Merhaba", "Hello"]]]))
@@ -58,7 +60,11 @@ class GoogleEngineTests(unittest.TestCase):
             engine.translate("Hello")
 
     def test_malformed_response_is_error(self):
-        for response in (FakeResponse(200, None), FakeResponse(200, [None]), FakeResponse(200, [[]])):
+        for response in (
+            FakeResponse(200, None),
+            FakeResponse(200, [None]),
+            FakeResponse(200, [[]]),
+        ):
             engine, _ = engine_with(response)
             with self.subTest(payload=response._payload), self.assertRaises(EngineError):
                 engine.translate("Hello")
