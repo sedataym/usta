@@ -87,6 +87,11 @@ LANGUAGES = {
         "google": {"source": "uk", "target": "uk"},
         "deepl": {"source": "uk", "target": "uk"},
     },
+    "Polish": {
+        "code": "pl",
+        "google": {"source": "pl", "target": "pl"},
+        "deepl": {"source": "pl", "target": "pl"},
+    },
 }
 
 # Map UI language codes to OCR engine language codes
@@ -106,6 +111,7 @@ OCR_LANG_MAPPING = {
     "es": {"tess": "spa", "easy": "es", "paddle": "es", "rapid": "latin"},
     "pt-BR": {"tess": "por", "easy": "pt", "paddle": "pt", "rapid": "latin"},
     "uk": {"tess": "ukr", "easy": "uk", "paddle": "uk", "rapid": "cyrillic"},
+    "pl": {"tess": "pol", "easy": "pl", "paddle": "pl", "rapid": "latin"},
 }
 
 PORTAL_ORIENTATION = -1
