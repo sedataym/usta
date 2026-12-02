@@ -5,7 +5,7 @@ from unittest import mock
 
 from PySide6.QtCore import QRect, Qt, QTimer
 from PySide6.QtGui import QColor
-from PySide6.QtTest import QSignalSpy, QTest
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QColorDialog, QSystemTrayIcon
 
 from usta.application.settings import AppSettings, Preset
@@ -230,7 +230,12 @@ class ControlPanelTests(unittest.TestCase):
         self.assertEqual(self.store.load().translator_api_keys, {"DeepL": "secret"})
 
     def test_color_dialog_accept_and_cancel_keep_tool_panel_alive(self):
-        # macOS uses a Tool panel, which does not count towards Qt's last window.
+        # macOS uses a Tool panel, which does not count towards Qt's last window,
+        # so closing a colour dialog legitimately emits lastWindowClosed. main()
+        # disables quit-on-last-window-closed; mirror that and check the guarantee
+        # users see: the event loop keeps running and the panel stays open.
+        self.addCleanup(self.app.setQuitOnLastWindowClosed, self.app.quitOnLastWindowClosed())
+        self.app.setQuitOnLastWindowClosed(False)
         self.panel.setWindowFlag(Qt.Tool, True)
         self.panel.show()
         self.app.processEvents()
@@ -249,7 +254,7 @@ class ControlPanelTests(unittest.TestCase):
             for accept in (True, False):
                 with self.subTest(field=field, accept=accept):
                     before = getattr(self.store.load(), field)
-                    last_closed = QSignalSpy(self.app.lastWindowClosed)
+                    exit_requests = []
                     self.save_spy.reset_mock()
 
                     def finish_dialog():
@@ -271,11 +276,14 @@ class ControlPanelTests(unittest.TestCase):
                     QTimer.singleShot(0, choose)
                     exit_timer = QTimer()
                     exit_timer.setSingleShot(True)
-                    exit_timer.timeout.connect(lambda: self.app.exit(0))
+                    exit_timer.timeout.connect(
+                        lambda: (exit_requests.append(True), self.app.exit(0))
+                    )
                     exit_timer.start(50)
                     self.app.exec()
                     exit_timer.stop()
-                    self.assertEqual(last_closed.count(), 0)
+                    # Only our timer may end the loop; an app quit would end it early.
+                    self.assertEqual(exit_requests, [True])
                     self.assertTrue(self.panel.isVisible())
                     expected = "#123456" if accept else before
                     self.assertEqual(getattr(self.panel.overlay, field), expected)
