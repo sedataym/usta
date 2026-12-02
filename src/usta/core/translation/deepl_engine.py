@@ -21,7 +21,7 @@ class DeepLTranslatorEngine(BaseTranslator):
     def translator(self):
         if self._translator is None:
             try:
-                self._translator = deepl.Translator(self.api_key)
+                self._translator = deepl.DeepLClient(self.api_key)
             except Exception as e:
                 raise EngineError("initialization", "DeepL could not be initialized") from e
         return self._translator
