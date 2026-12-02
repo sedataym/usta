@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.13
+
+- Add Polish language support for translation (Google, DeepL) and all OCR engines (Tesseract, EasyOCR, PaddleOCR, RapidOCR) ([#35](https://github.com/sedataym/usta/issues/35)).
+
 ## Unreleased
 
 - Package the application as `usta`, including OCR models and translation catalogs.
