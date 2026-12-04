@@ -78,6 +78,15 @@ class SettingsStoreTests(unittest.TestCase):
         self.assertEqual(s.font_size, 20)
         self.assertEqual(s.capture_rect, (-20, 3, 100, 30))
 
+    def test_overlay_text_timeout_defaults_and_rejects_out_of_range(self):
+        self.assertEqual(AppSettings().overlay_text_timeout, 10)
+        loaded = AppSettings.from_dict({"overlay_text_timeout": 45})
+        self.assertEqual(loaded.overlay_text_timeout, 45)
+        for bad in (0, -5, 3601, "10", 2.5):
+            self.assertEqual(
+                AppSettings.from_dict({"overlay_text_timeout": bad}).overlay_text_timeout, 10
+            )
+
     def test_malformed_preset_preserves_valid_entries_and_blocks_overwrite(self):
         path = self.root / "presets.json"
         raw = json.dumps(

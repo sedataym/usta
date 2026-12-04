@@ -323,3 +323,11 @@ msgstr "Neyin yakalanacağını seçin:"
 #: src/usta/ui/platform/macos/window_picker.py
 msgid "🖥 Entire Screen"
 msgstr "🖥 Tüm Ekran"
+
+#: src/usta/ui/tabs/appearance_tab.py
+msgid "Overlay Text Time:"
+msgstr "Overlay Metin Süresi:"
+
+#: src/usta/ui/tabs/appearance_tab.py
+msgid " s"
+msgstr " sn"

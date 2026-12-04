@@ -119,6 +119,7 @@ class TransparentOverlay(QWidget):
         self.font_color = "white"
         self.bg_color = "#000000"
         self.bg_opacity = 180
+        self.text_timeout_ms = 10_000
         self._show_corner_lines = False
 
         self._showing_error = False
@@ -237,6 +238,12 @@ class TransparentOverlay(QWidget):
         self.bg_opacity = opacity
         self.update_style()
 
+    @Slot(int)
+    def set_text_timeout(self, seconds):
+        self.text_timeout_ms = seconds * 1000
+        if self.hide_timer.isActive():
+            self.hide_timer.start(self.text_timeout_ms)
+
     @Slot(str)
     def update_text(self, text):
         self._showing_error = False
@@ -246,7 +253,7 @@ class TransparentOverlay(QWidget):
                 self._macos_rules.order_front_without_activation()
             else:
                 self.raise_()
-        self.hide_timer.start(10000)
+        self.hide_timer.start(self.text_timeout_ms)
 
     @Slot(str)
     def show_error(self, text):
@@ -285,7 +292,7 @@ class TransparentOverlay(QWidget):
             if self._showing_error:
                 self._showing_error = False
                 self.label.setText(_("Translation will appear here."))
-            self.hide_timer.start(10000)
+            self.hide_timer.start(self.text_timeout_ms)
         else:
             self.hide_timer.stop()
             if not self._showing_error:

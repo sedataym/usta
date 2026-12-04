@@ -39,6 +39,7 @@ class SettingsPresenter:
             "font_color": self.view.overlay.font_color,
             "bg_color": self.view.overlay.bg_color,
             "bg_opacity": self.view.overlay.bg_opacity,
+            "overlay_text_timeout": self.view.appearance_tab.text_timeout_spin.value(),
             "translator_api_keys": self.view.api_keys,
             "capture_rect": (
                 self.view.controller.capture_rect.x(),
@@ -96,6 +97,10 @@ class SettingsPresenter:
             bg_opacity = s.get("bg_opacity", 180)
             self.view.appearance_tab.bg_opacity_spin.setValue(bg_opacity)
             self.view.overlay.set_bg_opacity(bg_opacity)
+
+            text_timeout = s.get("overlay_text_timeout", 10)
+            self.view.appearance_tab.text_timeout_spin.setValue(text_timeout)
+            self.view.overlay.set_text_timeout(text_timeout)
 
             # Load DPI scale
             dpi_scale = s.get("dpi_scale", DPI_SCALE_DEFAULT)

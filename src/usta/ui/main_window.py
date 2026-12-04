@@ -125,6 +125,7 @@ class ControlPanel(QWidget):
         self.appearance_tab.text_color_requested.connect(self.choose_color)
         self.appearance_tab.background_color_requested.connect(self.choose_bg_color)
         self.appearance_tab.opacity_changed.connect(self.on_bg_opacity_changed)
+        self.appearance_tab.text_timeout_changed.connect(self.on_text_timeout_changed)
         self.hotkey_tab.settings_hotkey_changed.connect(self.on_settings_topmost_hotkey_changed)
         self.hotkey_tab.region_hotkey_changed.connect(self.on_temporary_region_hotkey_changed)
         self.hotkey_tab.reset_settings_requested.connect(self.reset_settings_topmost_hotkey)
@@ -279,6 +280,10 @@ class ControlPanel(QWidget):
 
     def on_bg_opacity_changed(self, opacity):
         self.overlay.set_bg_opacity(opacity)
+        self.save_settings()
+
+    def on_text_timeout_changed(self, seconds):
+        self.overlay.set_text_timeout(seconds)
         self.save_settings()
 
     def _apply_saved_hotkeys(self, settings_topmost_hotkey, temporary_region_hotkey):
