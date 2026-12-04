@@ -54,6 +54,8 @@ class Preset:
                 value = default
             if name == "bg_opacity" and not 0 <= value <= 255:
                 value = default
+            if name == "overlay_text_timeout" and not 1 <= value <= 3600:
+                value = default
             values[name] = value
         return cls(**values, extra={k: v for k, v in data.items() if k not in known})
 
@@ -76,3 +78,5 @@ class AppSettings(Preset):
     temporary_region_hotkey: str = "<shift>+<alt>+r"
     # Window to restrict capture to (macOS window number); 0 captures the whole screen.
     capture_window_id: int = 0
+    # Seconds a translation stays on the overlay when no new text arrives.
+    overlay_text_timeout: int = 10
