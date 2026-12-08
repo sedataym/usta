@@ -67,7 +67,7 @@ class LinuxWindowContracts(unittest.TestCase):
 
     def test_linux_region_selector_keeps_x11_flags_without_native_imports(self):
         with (
-            mock.patch("usta.ui.region_selection.core_sniper.sys.platform", "linux"),
+            mock.patch("usta.ui.region_selection.core_sniper.OS", "Linux"),
             mock.patch.dict(sys.modules, {"usta.ui.platform.macos.hotkeys": None}),
         ):
             manager = SelectionManager()

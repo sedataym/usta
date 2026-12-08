@@ -1,10 +1,12 @@
-import sys
 
 from PySide6.QtCore import QEventLoop, QObject, QPoint, QRect, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QWidget
 
+from usta.core.platform.system_info import get_os
 from usta.ui.region_selection.base_sniper import BaseSniper
+
+OS = get_os()
 
 
 class SelectionManager(QObject):
@@ -47,17 +49,23 @@ class OverlayWindow(QWidget):
         self.screen_geometry = screen.geometry()
 
         flags = Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool
-        if sys.platform != "darwin":
+        if OS != "Darwin":
             flags |= Qt.X11BypassWindowManagerHint
         self.setWindowFlags(flags)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self._macos_hotkey_window = None
-        if sys.platform == "darwin":
+        self._macos_cursor = None
+        if OS == "Darwin":
+            import AppKit
+
             from usta.ui.platform.macos.hotkeys import MacOSHotkeyWindow
+            from usta.ui.platform.macos.overlay_cursor import MacOSFixedCursor
 
             self.setAttribute(Qt.WA_ShowWithoutActivating)
             self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
             self._macos_hotkey_window = MacOSHotkeyWindow(self)
+            # Qt's CrossCursor is not shown while a fullscreen app stays frontmost.
+            self._macos_cursor = MacOSFixedCursor(self, AppKit.NSCursor.crosshairCursor())
 
         self.setGeometry(self.screen_geometry)
         self.setCursor(Qt.CrossCursor)
@@ -65,6 +73,16 @@ class OverlayWindow(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
 
         self.manager.selectionChanged.connect(self.update)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._macos_cursor is not None:
+            self._macos_cursor.start()
+
+    def hideEvent(self, event):
+        if self._macos_cursor is not None:
+            self._macos_cursor.stop()
+        super().hideEvent(event)
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -99,6 +117,8 @@ class OverlayWindow(QWidget):
             self.manager.selectionFinished.emit(QRect())
 
     def closeEvent(self, event):
+        if self._macos_cursor is not None:
+            self._macos_cursor.stop()
         if self._macos_hotkey_window is not None:
             self._macos_hotkey_window.stop()
         super().closeEvent(event)
@@ -134,7 +154,7 @@ class CoreSniper(BaseSniper):
                 win.raise_()
             windows.append(win)
 
-        if sys.platform == "darwin" and windows:
+        if OS == "Darwin" and windows:
             target = next(
                 (win for win in windows if win.screen_geometry.contains(QCursor.pos())), windows[0]
             )
@@ -144,7 +164,7 @@ class CoreSniper(BaseSniper):
 
         for win in windows:
             win.close()
-            if sys.platform == "darwin":
+            if OS == "Darwin":
                 # Native helpers retain the widget in Python reference cycles.
                 # Schedule C++ destruction on the GUI thread before a later OCR
                 # allocation can collect those cycles on its worker thread.
