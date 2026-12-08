@@ -4,23 +4,62 @@ This document describes the AppImage packaging strategy for USTA using the insta
 
 ## Strategy
 
-USTA is a Python/PySide6 application with the runtime entry point declared in
-`pyproject.toml` as `usta = "usta.main:main"`. The AppImage build creates an
-AppDir containing:
+The AppImage is built to run on as many Linux distributions as possible while staying
+small, with EasyOCR running on the CPU:
 
-- the installed USTA Python package,
-- Python dependencies from the project metadata,
-- the application icon from `src/usta/ui/assets/usta.png`,
-- a desktop entry from `packaging/appimage/usta.desktop`,
-- an `AppRun` wrapper from `packaging/appimage/AppRun`.
+- **Build base:** AlmaLinux 8 container (glibc 2.28). The AppImage runs on any distro
+  with glibc >= 2.28: Ubuntu 20.04+, Debian 10+, Fedora, RHEL/Alma/Rocky 8+,
+  openSUSE Leap 15.3+/Tumbleweed, Arch, Mint, Pop!_OS, ...
+- **Python:** [python-build-standalone](https://github.com/astral-sh/python-build-standalone)
+  is unpacked into `usr/python`, so nothing depends on the host interpreter or stdlib.
+- **CPU-only PyTorch:** `torch`/`torchvision` come from
+  `https://download.pytorch.org/whl/cpu`, which avoids the multi-GB CUDA/cuDNN/NCCL
+  wheels. EasyOCR detects that CUDA is unavailable and runs on the CPU.
+- **One OpenCV:** only `opencv-python-headless` is kept (rapidocr pulls `opencv-python`,
+  whose bundled Qt5 would clash with PySide6).
+- **Qt trimmed:** USTA only uses QtCore/QtGui/QtWidgets, so `PySide6-Addons`, QML/Quick,
+  developer tools and unused plugins are removed.
+- **Pruned:** tests, headers, static libraries, type stubs and `pip`/`setuptools` are
+  deleted; `.pyc` files are precompiled because the squashfs image is read-only.
+- **Models not bundled:** EasyOCR downloads the models for the selected languages to
+  `~/.EasyOCR` on first use (needs internet once). RapidOCR models stay bundled.
+- **Static runtime:** the new [appimagetool](https://github.com/AppImage/appimagetool)
+  embeds a static runtime, so the host does not need `libfuse2`.
+- Small Qt xcb helpers (`libxcb-cursor`, `libxcb-icccm`, ...) are bundled as a
+  fallback and only put on the library path when the host lacks them.
+- PyGObject (3.42.x, girepository-1.0) is built for the portal screenshot engine; it
+  uses the host's GStreamer and typelibs.
 
-The wrapper starts the app with `python3 -m usta.main` and sets `QT_QPA_PLATFORM=xcb`
-unless the user already provided a different value.
+## Build
+
+From any Linux or macOS host with Docker (Docker Desktop, OrbStack, Colima, Podman via
+`DOCKER=podman`):
+
+```bash
+./scripts/build-appimage-docker.sh                 # x86_64
+ARCH=aarch64 ./scripts/build-appimage-docker.sh    # ARM64
+```
+
+The output is `dist/USTA-<version>-<arch>.AppImage`. On an Apple Silicon Mac the
+x86_64 build runs under emulation and is slow; the GitHub Actions workflow
+`.github/workflows/appimage.yml` builds both architectures natively and smoke-tests
+the result on Ubuntu 20.04, Debian 12, Fedora and Arch.
+
+`scripts/build-appimage.sh` does the real work and can also be run directly on a
+Linux host, but the result is then only portable down to that host's glibc.
+
+Useful environment variables:
+
+- `APPIMAGE_COMP`: `zstd` (default, fast start) or `xz` (smaller file, slower start).
+- `PBS_RELEASE`, `PBS_PYTHON`: python-build-standalone release tag and Python version.
+- `TORCH_INDEX_URL`: PyTorch wheel index; defaults to the CPU-only index.
+- `BUNDLE_PYGOBJECT`: set to `0` to skip PyGObject (disables portal capture).
+- `APP_VERSION`, `APPIMAGETOOL`, `BUILD_DIR`, `APPDIR`, `DIST_DIR`, `ARCH`.
 
 ## Why some dependencies remain system dependencies
 
 USTA integrates with desktop services and external tools that are intentionally not
-fully bundled by default:
+bundled:
 
 - `xdg-desktop-portal`, portal backend, session DBus, PipeWire, and GStreamer are
   host desktop services used by portal screen capture.
@@ -28,65 +67,9 @@ fully bundled by default:
   Tesseract OCR engine.
 - `spectacle` is used by the KDE screenshot engine.
 - `slurp` is used by the Wayland region selection backend.
-
-Bundling these components inside the AppImage is possible in some cases, but it is
-fragile because portal, DBus, compositor, PipeWire, and GStreamer behavior depends on
-the running desktop session. The recommended AppImage therefore bundles Python-level
-dependencies and documents native desktop requirements.
-
-## Build prerequisites
-
-Install build tools on the host:
-
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install --upgrade pip setuptools wheel
-.venv/bin/python -m pip install -r requirements.txt
-```
-
-The build script uses the project virtual environment at `.venv` by default and does
-not install packages with the system Python. Override the interpreter only with a
-virtualenv Python if needed:
-
-```bash
-PYTHON_BIN=/path/to/venv/bin/python ./scripts/build-appimage.sh
-```
-
-The build script automatically downloads `appimagetool` to `build/appimage` when it
-is not available in `PATH`.
-
-If you want to provide your own `appimagetool`, pass it explicitly:
-
-```bash
-APPIMAGETOOL=/path/to/appimagetool-x86_64.AppImage ./scripts/build-appimage.sh
-```
-
-To disable automatic download and fail when `appimagetool` is missing:
-
-```bash
-DOWNLOAD_APPIMAGETOOL=0 ./scripts/build-appimage.sh
-```
-
-## Build
-
-From the project root:
-
-```bash
-./scripts/build-appimage.sh
-```
-
-The output is written to `dist/USTA-<version>-<arch>.AppImage`.
-
-Useful environment variables:
-
-- `APP_VERSION`: override the version embedded in the output filename.
-- `VENV_DIR`: choose the virtual environment directory; defaults to `.venv`.
-- `PYTHON_BIN`: choose the virtualenv Python used for packaging; defaults to
-  `.venv/bin/python`.
-- `APPIMAGETOOL`: path to the `appimagetool` executable or AppImage.
-- `DOWNLOAD_APPIMAGETOOL`: set to `0` to disable automatic `appimagetool` download.
-- `BUILD_DIR`, `APPDIR`, `DIST_DIR`: override build and output locations.
-- `ARCH`: override the AppImage architecture passed to `appimagetool`.
+- Graphics and font stack (`libGL`/`libEGL`/`libOpenGL`, `libxcb`, `libX11`,
+  `fontconfig`, `freetype`, `libdbus`, `glib`) always come from the host, as with
+  every AppImage; desktop installs already have them.
 
 ## Runtime dependencies by feature
 
@@ -105,8 +88,8 @@ Install these on systems where portal capture is used:
 
 - RapidOCR/ONNXRuntime is installed as a Python dependency.
 - Tesseract mode requires the host `tesseract` executable and language data packages.
-- EasyOCR is listed in `requirements.txt` and can make the AppImage significantly
-  larger because it may pull heavy ML dependencies.
+- EasyOCR runs on CPU-only PyTorch in the AppImage; models are downloaded to
+  `~/.EasyOCR` the first time a language is used.
 - PaddleOCR is optional in the codebase and is not enabled by default in
   `requirements.txt`.
 

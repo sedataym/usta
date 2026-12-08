@@ -1,0 +1,57 @@
+name: AppImage
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'scripts/build-appimage*.sh'
+      - 'packaging/appimage/**'
+      - 'pyproject.toml'
+      - '.github/workflows/appimage.yml'
+jobs:
+  appimage:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/appimage/pip-cache
+            build/appimage/*.tar.gz
+          key: appimage-${{ matrix.arch }}-${{ hashFiles('pyproject.toml', 'scripts/build-appimage.sh') }}
+          restore-keys: appimage-${{ matrix.arch }}-
+      - name: Build in AlmaLinux 8 (glibc 2.28)
+        run: ARCH=${{ matrix.arch }} ./scripts/build-appimage-docker.sh
+      - name: Smoke test on other distributions
+        run: |
+          img=$(ls dist/USTA-*-${{ matrix.arch }}.AppImage)
+          ls -lh "$img"
+          for distro in ubuntu:20.04 debian:12 fedora:41 archlinux:latest; do
+            [ "${{ matrix.arch }}" = aarch64 ] && [ "$distro" = archlinux:latest ] && continue
+            echo "::group::$distro"
+            docker run --rm -v "$PWD/dist:/dist" -e APPIMAGE_EXTRACT_AND_RUN=1 \
+              -e QT_QPA_PLATFORM=offscreen "$distro" sh -c "
+                (apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+                   libgl1 libegl1 libopengl0 libfontconfig1 libxkbcommon0 libdbus-1-3 libglib2.0-0 >/dev/null) 2>/dev/null ||
+                (dnf -y -q install mesa-libGL mesa-libEGL libglvnd-opengl fontconfig libxkbcommon dbus-libs glib2 >/dev/null) 2>/dev/null ||
+                (pacman -Syu --noconfirm --needed --disable-sandbox libglvnd fontconfig libxkbcommon dbus glib2 >/dev/null) 2>/dev/null
+                cp /dist/$(basename "$img") /tmp/usta.AppImage
+                cd /tmp && ./usta.AppImage --appimage-extract >/dev/null
+                QT_QPA_PLATFORM=offscreen ./squashfs-root/usr/python/bin/python3 -I -c 'import torch, easyocr, cv2, usta.main; from PySide6 import QtWidgets; print(\"OK\", torch.__version__)'
+              "
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: USTA-AppImage-${{ matrix.arch }}
+          path: dist/*.AppImage
+          compression-level: 0
