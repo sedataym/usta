@@ -3,6 +3,7 @@ import unittest
 from unittest import mock
 
 from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QWindow
 from PySide6.QtWidgets import QApplication
 
 from tests.native.test_macos_hotkey_actions import pump
@@ -65,9 +66,42 @@ class LinuxWindowContracts(unittest.TestCase):
         self.assertFalse(panel.windowFlags() & Qt.FramelessWindowHint)
         quit_app.assert_not_called()
 
+    def test_linux_main_window_reopens_where_it_was_hidden(self):
+        # Qt < 6.10 on xcb lets the window manager re-place (e.g. centre) a window the
+        # user dragged once it is hidden and shown again; the panel restores it itself.
+        panel, _ = self.make_control_panel("Linux")
+        panel.move(123, 145)
+        pump()
+        hidden_at = panel.pos()
+        panel.hide_main_window()
+        # QWidget.move() is a no-op here: Qt already believes the window is at the
+        # dragged position. setFramePosition() always re-sends it to the window manager.
+        with mock.patch.object(QWindow, "setFramePosition") as set_pos:
+            panel.show_main_window()
+        set_pos.assert_called_once_with(hidden_at)
+
+    def test_linux_portal_prompt_temporarily_drops_keep_above(self):
+        # The portal's "Screen Sharing Requested" dialog is an ordinary window and
+        # cannot be parented to an XWayland window, so keep-above windows would cover it.
+        panel, _ = self.make_control_panel("Linux")
+        panel.show_main_window()
+        panel.overlay.show()
+        pump()
+        windows = (panel, panel.overlay)
+
+        panel.set_capture_permission_prompt(True)
+        for window in windows:
+            self.assertFalse(window.windowHandle().flags() & Qt.WindowStaysOnTopHint)
+            self.assertTrue(window.isVisible())
+
+        panel.set_capture_permission_prompt(False)
+        for window in windows:
+            self.assertTrue(window.windowHandle().flags() & Qt.WindowStaysOnTopHint)
+            self.assertTrue(window.windowFlags() & Qt.WindowStaysOnTopHint)
+
     def test_linux_region_selector_keeps_x11_flags_without_native_imports(self):
         with (
-            mock.patch("usta.ui.region_selection.core_sniper.sys.platform", "linux"),
+            mock.patch("usta.ui.region_selection.core_sniper.OS", "Linux"),
             mock.patch.dict(sys.modules, {"usta.ui.platform.macos.hotkeys": None}),
         ):
             manager = SelectionManager()

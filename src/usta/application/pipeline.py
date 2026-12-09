@@ -34,6 +34,7 @@ class Pipeline:
         on_performance=lambda value: None,
         on_timings=lambda value: None,
         on_translating=lambda value: None,
+        on_permission_prompt=lambda active: None,
     ):
         self.capture_factory = capture_factory
         self.publisher = publisher
@@ -47,6 +48,7 @@ class Pipeline:
         self.on_performance = on_performance
         self.on_timings = on_timings
         self.on_translating = on_translating
+        self.on_permission_prompt = on_permission_prompt
         self._settings = AppSettings()
         self._lock = threading.RLock()
         self._stopped = threading.Event()
@@ -151,6 +153,7 @@ class Pipeline:
                             if capture is not None:
                                 capture.close()
                             capture = self.capture_factory(settings.screenshot_engine)
+                            capture.set_permission_prompt_handler(self.on_permission_prompt)
                             capture_name = settings.screenshot_engine
                         capture.set_target_window(settings.capture_window_id or None)
                         ocr.set_engine(settings.ocr_engine)

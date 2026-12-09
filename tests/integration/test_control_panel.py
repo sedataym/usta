@@ -229,6 +229,18 @@ class ControlPanelTests(unittest.TestCase):
         self.save_spy.assert_called_once()
         self.assertEqual(self.store.load().translator_api_keys, {"DeepL": "secret"})
 
+    def test_overlay_text_time_loads_applies_and_persists(self):
+        self.assertEqual(self.panel.appearance_tab.text_timeout_spin.value(), 10)
+        self.assertEqual(self.panel.overlay.text_timeout_ms, 10_000)
+        self.panel.appearance_tab.text_timeout_spin.setValue(25)
+        self.save_spy.assert_called_once()
+        self.assertEqual(self.store.load().overlay_text_timeout, 25)
+        self.panel.overlay.update_text("hello")
+        self.assertEqual(self.panel.overlay.hide_timer.interval(), 25_000)
+
+        self.panel.settings_presenter.load_settings()
+        self.assertEqual(self.panel.appearance_tab.text_timeout_spin.value(), 25)
+
     def test_color_dialog_accept_and_cancel_keep_tool_panel_alive(self):
         # macOS uses a Tool panel, which does not count towards Qt's last window,
         # so closing a colour dialog legitimately emits lastWindowClosed. main()

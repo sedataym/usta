@@ -18,6 +18,8 @@ class OCRWorker(QThread):
     translation_status = Signal(bool)
     running_status = Signal(bool)
     error_occurred = Signal(str)
+    # True while a system screen-capture permission dialog is open (emitted off the GUI thread).
+    capture_permission_prompt = Signal(bool)
     _translation_ready = Signal(object)
     _error_ready = Signal(object)
     _timings_ready = Signal(object)
@@ -36,6 +38,7 @@ class OCRWorker(QThread):
             on_performance=self.performance_update.emit,
             on_timings=self._queue_timings,
             on_translating=self.translation_status.emit,
+            on_permission_prompt=self.capture_permission_prompt.emit,
             rect_factory=lambda values: QRect(*values),
             preprocess=ImageProcessor.preprocess_for_tesseract,
         )

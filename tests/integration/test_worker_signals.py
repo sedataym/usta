@@ -82,3 +82,12 @@ class WorkerSignalsTests(unittest.TestCase):
         worker.pipeline.start()
         self.app.processEvents()
         self.assertEqual(received, [])
+
+    def test_permission_prompt_state_is_forwarded_as_signal(self):
+        worker = OCRWorker()
+        self.addCleanup(worker.close)
+        received = []
+        worker.capture_permission_prompt.connect(received.append)
+        worker.pipeline.on_permission_prompt(True)
+        worker.pipeline.on_permission_prompt(False)
+        self.assertEqual(received, [True, False])

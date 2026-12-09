@@ -93,6 +93,8 @@ class ControlPanel(QWidget):
             # Combo lists and dialogs must open in a fullscreen Space like the panel.
             self._macos_popups = MacOSFullscreenPopups(QApplication.instance())
         self._normal_window_flags = self.windowFlags()
+        # Where the panel was when last hidden; see show_main_window().
+        self._hidden_pos = None
 
         layout = QVBoxLayout(self)
         layout.setSizeConstraint(QVBoxLayout.SetFixedSize)  # Fixed size according to content
@@ -125,6 +127,7 @@ class ControlPanel(QWidget):
         self.appearance_tab.text_color_requested.connect(self.choose_color)
         self.appearance_tab.background_color_requested.connect(self.choose_bg_color)
         self.appearance_tab.opacity_changed.connect(self.on_bg_opacity_changed)
+        self.appearance_tab.text_timeout_changed.connect(self.on_text_timeout_changed)
         self.hotkey_tab.settings_hotkey_changed.connect(self.on_settings_topmost_hotkey_changed)
         self.hotkey_tab.region_hotkey_changed.connect(self.on_temporary_region_hotkey_changed)
         self.hotkey_tab.reset_settings_requested.connect(self.reset_settings_topmost_hotkey)
@@ -182,6 +185,7 @@ class ControlPanel(QWidget):
         self.worker.performance_update.connect(self.update_performance_bar)
         self.worker.timings_update.connect(self.status_tab.update_timings)
         self.worker.running_status.connect(self.update_system_status)
+        self.worker.capture_permission_prompt.connect(self.set_capture_permission_prompt)
         self.overlay.main_window_visibility_toggle_requested.connect(self.toggle_main_window)
 
         # Load settings or set defaults
@@ -230,11 +234,37 @@ class ControlPanel(QWidget):
         flags = self._normal_window_flags | Qt.WindowStaysOnTopHint
         if self.windowFlags() != flags:
             self.setWindowFlags(flags)
+        window = self.windowHandle()
+        if self._hidden_pos is not None and window is not None and not self.isVisible():
+            # Qt < 6.10 on xcb (the AppImage ships 6.9) does not re-send a position the
+            # user dragged the window to, so KWin would re-place (centre) it on show.
+            # move() is a no-op as Qt already holds that position; setFramePosition()
+            # marks it as explicitly set so it is sent with the next map.
+            window.setFramePosition(self._hidden_pos)
         self.show()
         self.raise_()
         self.activateWindow()
 
+    @Slot(bool)
+    def set_capture_permission_prompt(self, active):
+        """Let the portal's screen-sharing dialog show above our keep-above windows.
+
+        The dialog is an ordinary window and the portal cannot parent it to an XWayland
+        window, so KWin would stack it under the panel and the overlay. Only the native
+        window's flags change, so the windows stay visible and in place.
+        """
+        for widget in (self, self.overlay):
+            window = widget.windowHandle()
+            if window is None or not (widget.windowFlags() & Qt.WindowStaysOnTopHint):
+                continue
+            if active:
+                window.setFlags(window.flags() & ~Qt.WindowStaysOnTopHint)
+            else:
+                window.setFlags(window.flags() | Qt.WindowStaysOnTopHint)
+
     def hide_main_window(self):
+        if self.isVisible():
+            self._hidden_pos = self.pos()
         self.hide()
         if self._macos_hotkey_window is not None:
             self._macos_hotkey_window.stop()
@@ -279,6 +309,10 @@ class ControlPanel(QWidget):
 
     def on_bg_opacity_changed(self, opacity):
         self.overlay.set_bg_opacity(opacity)
+        self.save_settings()
+
+    def on_text_timeout_changed(self, seconds):
+        self.overlay.set_text_timeout(seconds)
         self.save_settings()
 
     def _apply_saved_hotkeys(self, settings_topmost_hotkey, temporary_region_hotkey):

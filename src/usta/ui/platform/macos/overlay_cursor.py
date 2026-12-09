@@ -5,12 +5,55 @@ always-active native tracking area updates only this overlay's cursor and never
 activates the application or monitors events from other applications.
 """
 
+import ctypes
+import ctypes.util
+import logging
 import weakref
 
 import AppKit
 import objc
 from PySide6.QtCore import QBuffer, QIODevice, QObject, QPoint, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QCursor, QPainter, QPainterPath, QPen, QPixmap
+
+logger = logging.getLogger(__name__)
+_background_cursor_enabled = False
+
+
+def _enable_background_cursor():
+    """Let WindowServer show cursors this app sets while another app is frontmost.
+
+    NSCursor.set() from an inactive app only changes NSCursor.currentCursor();
+    the visible cursor stays whatever the frontmost (e.g. fullscreen) app chose.
+    The private CGS connection property below is the long-standing workaround.
+    """
+    global _background_cursor_enabled
+    if _background_cursor_enabled:
+        return True
+    try:
+        cg = ctypes.CDLL(ctypes.util.find_library("CoreGraphics"))
+        cf = ctypes.CDLL(ctypes.util.find_library("CoreFoundation"))
+        cf.CFStringCreateWithCString.restype = ctypes.c_void_p
+        cf.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+        cf.CFRelease.argtypes = [ctypes.c_void_p]
+        connection = cg._CGSDefaultConnection
+        connection.restype = ctypes.c_int
+        connection.argtypes = []
+        set_property = cg.CGSSetConnectionProperty
+        set_property.restype = ctypes.c_int
+        set_property.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p]
+        key = cf.CFStringCreateWithCString(None, b"SetsCursorInBackground", 0x08000100)
+        true = ctypes.c_void_p.in_dll(cf, "kCFBooleanTrue")
+        cid = connection()
+        try:
+            error = set_property(cid, cid, key, true)
+        finally:
+            cf.CFRelease(key)
+        _background_cursor_enabled = error == 0
+        if error:
+            logger.info("SetsCursorInBackground could not be enabled: CGError %s", error)
+    except Exception as ex:
+        logger.info("SetsCursorInBackground could not be enabled: %s", ex)
+    return _background_cursor_enabled
 
 
 def _remove_tracking_area(state):
@@ -71,6 +114,62 @@ def _diagonal_cursor(shape):
     return AppKit.NSCursor.alloc().initWithImage_hotSpot_(image, (12, 12))
 
 
+class MacOSFixedCursor(QObject):
+    """Show one native cursor over a widget even while NSApp is inactive."""
+
+    def __init__(self, widget, cursor):
+        super().__init__(widget)
+        self._widget = weakref.ref(widget)
+        self._cursor = cursor
+        self._state = dict(
+            view=None, area=None, owner=None, previous_cursor=None, applied_cursor=None
+        )
+        state = self._state
+        self.destroyed.connect(lambda: _remove_tracking_area(state))
+
+    def start(self):
+        widget = self._widget()
+        if widget is None:
+            return
+        view = objc.objc_object(c_void_p=int(widget.winId()))
+        if self._state["view"] == view:
+            return
+        self.stop()
+        _enable_background_cursor()
+        owner = _USTAOverlayTrackingOwner.alloc().init()
+        owner.reference = weakref.ref(self)
+        options = (
+            AppKit.NSTrackingMouseEnteredAndExited
+            | AppKit.NSTrackingMouseMoved
+            | AppKit.NSTrackingActiveAlways
+            | AppKit.NSTrackingInVisibleRect
+            | AppKit.NSTrackingEnabledDuringMouseDrag
+        )
+        area = AppKit.NSTrackingArea.alloc().initWithRect_options_owner_userInfo_(
+            view.bounds(), options, owner, None
+        )
+        self._state.update(view=view, area=area, owner=owner)
+        view.addTrackingArea_(area)
+        # The pointer may already be inside before it moves.
+        if widget.rect().contains(widget.mapFromGlobal(QCursor.pos())):
+            self.apply()
+
+    def stop(self):
+        _remove_tracking_area(self._state)
+
+    def apply(self):
+        if self._state["previous_cursor"] is None:
+            self._state["previous_cursor"] = AppKit.NSCursor.currentCursor()
+        self._cursor.set()
+        self._state["applied_cursor"] = self._cursor
+
+    def mouse_moved(self, _event):
+        self.apply()
+
+    def mouse_exited(self):
+        _restore_cursor(self._state)
+
+
 class MacOSOverlayCursor(QObject):
     def __init__(self, widget):
         super().__init__(widget)
@@ -89,6 +188,7 @@ class MacOSOverlayCursor(QObject):
         if self._state["view"] == view:
             return
         self.stop()
+        _enable_background_cursor()
         owner = _USTAOverlayTrackingOwner.alloc().init()
         owner.reference = weakref.ref(self)
         options = (

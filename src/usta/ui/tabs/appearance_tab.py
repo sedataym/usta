@@ -19,6 +19,7 @@ class AppearanceTab(QWidget):
     text_color_requested = Signal()
     background_color_requested = Signal()
     opacity_changed = Signal(int)
+    text_timeout_changed = Signal(int)
 
     def __init__(self, settings=None):
         super().__init__()
@@ -75,4 +76,14 @@ class AppearanceTab(QWidget):
         self.bg_opacity_spin.valueChanged.connect(self.opacity_changed.emit)
         h_bg_opacity.addWidget(self.bg_opacity_spin)
         tab_appearance_layout.addLayout(h_bg_opacity)
+
+        h_text_timeout = QHBoxLayout()
+        h_text_timeout.addWidget(QLabel(_("Overlay Text Time:")))
+        self.text_timeout_spin = QSpinBox()
+        self.text_timeout_spin.setRange(1, 3600)
+        self.text_timeout_spin.setSuffix(_(" s"))
+        self.text_timeout_spin.setValue(settings.overlay_text_timeout)
+        self.text_timeout_spin.valueChanged.connect(self.text_timeout_changed.emit)
+        h_text_timeout.addWidget(self.text_timeout_spin)
+        tab_appearance_layout.addLayout(h_text_timeout)
         tab_appearance_layout.addStretch()

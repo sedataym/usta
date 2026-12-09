@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import threading
 from typing import Callable
 
 try:
@@ -15,6 +16,8 @@ _permission_warning_emitted = False
 
 class GlobalHotkey:
     """Small wrapper around pynput's global hotkey listener."""
+
+    READY_TIMEOUT_SECONDS = 2.0
 
     def __init__(self, hotkey: str, callback: Callable[[], None]):
         self.hotkey = hotkey
@@ -77,6 +80,8 @@ class GlobalHotkey:
                 on_release=self._on_release,
             )
             self._listener.start()
+            if sys.platform != "darwin":
+                self._wait_until_ready()
         except Exception:
             logger.exception("Failed to start global hotkey listener for %s", self.hotkey)
             self._listener = None
@@ -86,6 +91,27 @@ class GlobalHotkey:
             return False
 
         return True
+
+    def _wait_until_ready(self):
+        """Block until the listener thread has set up its backend.
+
+        pynput's X11 stop() is meant to wait for this itself, but its check
+        (hasattr(self, "_context")) is always true on Python 3.14, where
+        threading.Thread has a `_context` attribute. Stopping a listener that has
+        not finished starting then fails with "no attribute '_display_record'",
+        e.g. when the default hotkey is replaced right after startup.
+        pynput's wait() has no timeout and never returns if the listener dies
+        while starting, so wait on a helper thread.
+        """
+        waiter = threading.Thread(target=self._listener.wait, name="usta-hotkey-ready", daemon=True)
+        waiter.start()
+        waiter.join(self.READY_TIMEOUT_SECONDS)
+        if waiter.is_alive():
+            logger.warning(
+                "Global hotkey listener for %s did not become ready within %.1f s",
+                self.hotkey,
+                self.READY_TIMEOUT_SECONDS,
+            )
 
     def stop(self):
         if self._listener is None:

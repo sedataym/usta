@@ -71,10 +71,22 @@ class PortalScreenshot(BaseScreenshot):
         self._started = False
         self._last_error = None
         self._gst_initialized = False
+        self._permission_prompt_handler = None
 
     @staticmethod
     def is_available() -> bool:
         return _DBUS_IMPORT_ERROR is None and _GST_IMPORT_ERROR is None and Gst is not None
+
+    def set_permission_prompt_handler(self, handler) -> None:
+        self._permission_prompt_handler = handler
+
+    def _notify_permission_prompt(self, active: bool) -> None:
+        if self._permission_prompt_handler is None:
+            return
+        try:
+            self._permission_prompt_handler(active)
+        except Exception:
+            logger.exception("Permission prompt handler failed")
 
     @property
     def last_error(self):
@@ -89,9 +101,14 @@ class PortalScreenshot(BaseScreenshot):
             try:
                 self._ensure_dependencies()
                 if not self._started:
-                    self._loop.run_until_complete(
-                        asyncio.wait_for(self._start_portal_session(), timeout=60.0)
-                    )
+                    # The portal shows its "Screen Sharing Requested" dialog here.
+                    self._notify_permission_prompt(True)
+                    try:
+                        self._loop.run_until_complete(
+                            asyncio.wait_for(self._start_portal_session(), timeout=60.0)
+                        )
+                    finally:
+                        self._notify_permission_prompt(False)
                     self._start_gstreamer_pipeline()
                     self._started = True
 
@@ -326,7 +343,10 @@ class PortalScreenshot(BaseScreenshot):
 
     def _start_gstreamer_pipeline(self):
         if not self._gst_initialized:
-            Gst.init(None)
+            # Pass an empty argv rather than None: the AppImage bundles PyGObject 3.42,
+            # which rejects None for Gst.init's argv with newer host typelibs
+            # (e.g. GStreamer 1.28). An empty list works on every PyGObject version.
+            Gst.init([])
             self._gst_initialized = True
 
         pipeline_descriptions = [
