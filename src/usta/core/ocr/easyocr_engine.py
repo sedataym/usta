@@ -33,12 +33,17 @@ class EasyOCREngine(BaseOCREngine):
 
         try:
             with warnings.catch_warnings():
-                if str(getattr(self.reader, "device", "")).split(":")[0] == "mps":
-                    # EasyOCR hardcodes pin_memory=True; PyTorch already disables
-                    # it on MPS. Keep GPU inference and silence only that warning.
+                # EasyOCR hardcodes pin_memory=True; PyTorch already ignores it on
+                # MPS and on CPU-only builds (e.g. the AppImage). Silence only that
+                # warning for those devices.
+                pin_memory_warning = {
+                    "mps": r"'pin_memory' argument is set as true but not supported on MPS",
+                    "cpu": r"'pin_memory' argument is set as true but no accelerator is found",
+                }.get(str(getattr(self.reader, "device", "")).split(":")[0])
+                if pin_memory_warning:
                     warnings.filterwarnings(
                         "ignore",
-                        message=r"'pin_memory' argument is set as true but not supported on MPS",
+                        message=pin_memory_warning,
                         category=UserWarning,
                         module=r"torch\.utils\.data\.dataloader",
                     )
