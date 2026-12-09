@@ -35,6 +35,50 @@ class PlatformHotkeyTests(unittest.TestCase):
                     hotkey.stop()
                     listener.stop.assert_called_once()
 
+    def test_linux_start_waits_until_listener_is_ready(self):
+        # pynput 1.8.2 on Python 3.14 skips its own readiness wait in stop()
+        # (threading.Thread now has `_context`), so start() must not return early.
+        backend = mock.Mock()
+        backend.HotKey.parse.return_value = {"ctrl", "x"}
+        with (
+            mock.patch("usta.core.shortcut.sys.platform", "linux"),
+            mock.patch("usta.core.shortcut.keyboard", backend),
+        ):
+            hotkey = GlobalHotkey("<ctrl>+x", lambda: None)
+            self.assertTrue(hotkey.start())
+        listener = backend.Listener.return_value
+        self.assertEqual(
+            [name for name, *_ in listener.method_calls if name in ("start", "wait")],
+            ["start", "wait"],
+        )
+
+    def test_linux_start_does_not_hang_if_listener_never_becomes_ready(self):
+        backend = mock.Mock()
+        backend.HotKey.parse.return_value = {"ctrl", "x"}
+        backend.Listener.return_value.wait.side_effect = lambda: threading.Event().wait()
+        with (
+            mock.patch("usta.core.shortcut.sys.platform", "linux"),
+            mock.patch("usta.core.shortcut.keyboard", backend),
+            mock.patch.object(GlobalHotkey, "READY_TIMEOUT_SECONDS", 0.05),
+        ):
+            hotkey = GlobalHotkey("<ctrl>+x", lambda: None)
+            with self.assertLogs("usta.core.shortcut", level="WARNING"):
+                self.assertTrue(hotkey.start())
+
+
+@unittest.skipUnless(
+    sys.platform.startswith("linux") and os.environ.get("DISPLAY") and keyboard is not None,
+    "Requires the pynput X11 backend",
+)
+class X11HotkeyListenerTests(unittest.TestCase):
+    def test_stop_right_after_start_does_not_fail(self):
+        # At startup the default hotkey listener is replaced within milliseconds.
+        with self.assertNoLogs("usta.core.shortcut", level="ERROR"):
+            for _ in range(10):
+                hotkey = GlobalHotkey("<shift>+<alt>+m", lambda: None)
+                self.assertTrue(hotkey.start())
+                hotkey.stop()
+
 
 @unittest.skipUnless(
     os.environ.get("USTA_NATIVE_TESTS") == "1"
