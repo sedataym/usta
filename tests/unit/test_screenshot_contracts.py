@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from PySide6.QtCore import QRect
 
@@ -37,3 +37,41 @@ class ScreenshotContracts(unittest.TestCase):
             with self.assertRaises(PortalCanceledError):
                 engine.capture(QRect(0, 0, 100, 50), "/tmp/not-written")
             close.assert_called_once()
+
+    def _portal_with_prompt_log(self):
+        engine = PortalScreenshot()
+        self.addCleanup(engine._loop.close)
+        prompts = []
+        engine.set_permission_prompt_handler(prompts.append)
+        return engine, prompts
+
+    def test_portal_reports_permission_prompt_only_around_session_start(self):
+        engine, prompts = self._portal_with_prompt_log()
+
+        async def start_session():
+            self.assertEqual(prompts, [True])  # windows are lowered before the dialog
+
+        with (
+            patch.object(engine, "_ensure_dependencies"),
+            patch.object(engine, "_start_portal_session", side_effect=start_session),
+            patch.object(engine, "_start_gstreamer_pipeline"),
+            patch.object(engine, "_capture_current_frame", return_value=True),
+        ):
+            engine.capture(QRect(0, 0, 100, 50), "/tmp/not-written")
+            engine.capture(QRect(0, 0, 100, 50), "/tmp/not-written")
+        self.assertEqual(prompts, [True, False])
+
+    def test_portal_releases_permission_prompt_when_user_cancels(self):
+        from usta.core.exceptions import PortalCanceledError
+
+        engine, prompts = self._portal_with_prompt_log()
+        with (
+            patch.object(engine, "_ensure_dependencies"),
+            patch.object(
+                engine, "_start_portal_session", new=AsyncMock(side_effect=PortalCanceledError())
+            ),
+            patch.object(engine, "close"),
+        ):
+            with self.assertRaises(PortalCanceledError):
+                engine.capture(QRect(0, 0, 100, 50), "/tmp/not-written")
+        self.assertEqual(prompts, [True, False])

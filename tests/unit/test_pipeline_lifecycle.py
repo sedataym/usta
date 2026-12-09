@@ -91,3 +91,29 @@ class PipelineLifecycleTests(unittest.TestCase):
         errors.assert_called_once()
         result.assert_not_called()
         publisher.broadcast.assert_not_called()
+
+
+class PipelinePermissionPromptTests(unittest.TestCase):
+    def test_capture_backend_receives_permission_prompt_callback(self):
+        captured = threading.Event()
+        capture = Mock()
+        capture.capture.side_effect = lambda *args: captured.set() or False
+        on_prompt = Mock()
+        pipeline = Pipeline(
+            ocr_factory=Mock,
+            capture_factory=lambda name: capture,
+            translator_factory=Mock,
+            publisher=Mock(),
+            on_translation=Mock(),
+            on_error=Mock(),
+            on_permission_prompt=on_prompt,
+            image_path="/tmp/fake.jpeg",
+        )
+        pipeline.start()
+        thread = threading.Thread(target=pipeline.run)
+        thread.start()
+        self.assertTrue(captured.wait(2))
+        pipeline.stop()
+        thread.join(2)
+        pipeline.close()
+        capture.set_permission_prompt_handler.assert_called_with(on_prompt)
