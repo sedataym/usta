@@ -142,10 +142,6 @@ sudo apt install -y git \
   tesseract-ocr-chi-tra
 ```
 
-> **AppImage note:** Ubuntu GNOME requires the FUSE 2 compatibility package for
-> AppImage files. Install `libfuse2` to fix `dlopen(): error loading libfuse.so.2`.
-> On some newer Ubuntu/Debian releases this package may be named `libfuse2t64`.
-
 ---
 
 ## 📦 AppImage Usage
@@ -157,16 +153,14 @@ chmod +x USTA-{version}-x86_64.AppImage
 ./USTA-{version}-x86_64.AppImage
 ```
 
-On Ubuntu/Debian, AppImage files require FUSE 2 support. If running the AppImage
-prints `dlopen(): error loading libfuse.so.2`, install the compatibility package:
+The AppImage uses a static runtime, so it does **not** need `libfuse2` (or
+`libfuse2t64`) on Ubuntu/Debian or any other distribution. It only needs FUSE
+support in the kernel, which desktop distributions enable by default. If FUSE is
+unavailable (for example in some containers), run it without mounting instead:
 
 ```bash
-sudo apt update
-sudo apt install -y libfuse2
+./USTA-{version}-x86_64.AppImage --appimage-extract-and-run
 ```
-
-If your distribution only provides the renamed package, install `libfuse2t64`
-instead.
 
 ---
 
@@ -205,6 +199,32 @@ instead.
    ```bash
    .venv/bin/python run.py
    ```
+
+---
+
+## 🔍 Choosing an OCR Engine
+
+Select the engine in the **OCR Engine** menu. On **Linux**, RapidOCR is the default
+and the best choice for most systems. On **macOS**, Apple Vision is the best choice.
+
+| Engine | Runs on | Resource usage | Accuracy | Best for |
+|---|---|---|---|---|
+| **RapidOCR** (default) | CPU | Low–moderate | Consistent | Most users; works well without a GPU. |
+| **Tesseract** | CPU | Lowest | Less consistent, especially on stylised game fonts or busy backgrounds | Low-end machines and clean, high-contrast text. Requires the system `tesseract` package and language data. |
+| **EasyOCR** | NVIDIA GPU (CUDA), otherwise CPU | High; slow on CPU | Consistent | Systems with an NVIDIA GPU. Without one, prefer RapidOCR. |
+| **Apple Vision** | Apple Neural Engine / GPU | Low | Consistent | **Best choice on macOS**: fast, native and needs no extra models. macOS only (see below). |
+| **PaddleOCR** | CPU / GPU | Moderate–high | Consistent | Optional; install with `pip install '.[paddle]'`. |
+
+Notes:
+
+- **EasyOCR and GPUs:** GPU acceleration requires an NVIDIA GPU and a CUDA-enabled
+  PyTorch, which is what `pip` installs on Linux by default. The **AppImage ships
+  CPU-only PyTorch** to stay small, so EasyOCR always runs on the CPU there; install
+  USTA with `pip` to use your GPU.
+- **EasyOCR models** are downloaded to `~/.EasyOCR` the first time a language is
+  used, so the first start takes longer.
+- **Tesseract languages:** install the Tesseract language packs for the languages
+  you translate from (see [System Requirements](#%EF%B8%8F-system-requirements)).
 
 ---
 
