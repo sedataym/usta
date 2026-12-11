@@ -4,7 +4,7 @@ The installed package is `usta`, in `src/usta`. `usta`, `python -m usta` and the
 
 - `application` contains persistent value models, typed translation jobs/results, controllers, the capture pipeline and its Qt thread adapter.
 - `core/ocr` and `core/translation` implement existing providers. The lazy registry gives capability lists and manager factories one naming source. Backend `read_text` remains a string boundary; pipeline input uses `OCRResult` and translation requests/results carry immutable session metadata.
-- `core/screenshot` owns native capture, including Portal/PipeWire/GStreamer state. Native implementations load only when selected. `core/platform` resolves OS/desktop-specific overrides.
+- `core/screenshot` owns native capture, including Portal/PipeWire/GStreamer state. Native implementations load only when selected. `capture_frame` returns either an in-memory image (macOS and Portal, which never write frames to files) or the path of a file in the private capture workspace (Spectacle); OCR engines accept both. `core/platform` resolves OS/desktop-specific overrides.
 - `infrastructure` owns atomic storage, primitive-only legacy migration, runtime paths, logging and Unix socket broadcasting.
 - `ui` owns widgets, settings presentation, region selector windows and Cocoa window helpers. Tabs own their widgets and emit actions; they do not access worker internals. Core engines must not import UI.
 - `resources` contains unchanged ONNX models and gettext catalogs. `resource_paths` retains extracted installed resources for the application lifetime.

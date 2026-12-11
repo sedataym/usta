@@ -23,7 +23,7 @@ class ScreenshotFactory:
             from usta.core.screenshot.portal_screenshot import PortalScreenshot
 
             if PortalScreenshot.is_available():
-                return PortalScreenshot(full_screen_path)
+                return PortalScreenshot()
             logger.warning("Portal screenshot engine unavailable; falling back to Spectacle")
         from usta.core.screenshot.spectacle_screenshot import SpectacleScreenshot
 

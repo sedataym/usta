@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 
 from usta.core.ocr.base_ocr import BaseOCREngine
+from usta.core.ocr.image_input import ImageSource, to_png_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -58,13 +59,13 @@ class AppleVisionEngine(BaseOCREngine):
             request.setAutomaticallyDetectsLanguage_(automatic)
         return request
 
-    def read_text(self, image_path: str) -> str:
+    def read_text(self, image: ImageSource) -> str:
         if self._unavailable_reason:
             return ""
         try:
             import objc
             import Vision
-            from Foundation import NSURL
+            from Foundation import NSURL, NSData
         except ImportError as ex:
             self._unavailable_reason = str(ex)
             logger.error("Apple Vision requires macOS and pyobjc-framework-Vision: %s", ex)
@@ -74,8 +75,14 @@ class AppleVisionEngine(BaseOCREngine):
             # OCR runs on a QThread, so release each frame's Cocoa objects here.
             with objc.autorelease_pool():
                 request = self._make_request(Vision)
-                url = NSURL.fileURLWithPath_(str(Path(image_path).resolve()))
-                handler = Vision.VNImageRequestHandler.alloc().initWithURL_options_(url, {})
+                handler = Vision.VNImageRequestHandler.alloc()
+                if isinstance(image, str):
+                    url = NSURL.fileURLWithPath_(str(Path(image).resolve()))
+                    handler = handler.initWithURL_options_(url, {})
+                else:
+                    png = to_png_bytes(image)
+                    data = NSData.dataWithBytes_length_(png, len(png))
+                    handler = handler.initWithData_options_(data, {})
                 success, error = handler.performRequests_error_([request], None)
                 if not success:
                     raise RuntimeError(str(error or "Vision request failed"))

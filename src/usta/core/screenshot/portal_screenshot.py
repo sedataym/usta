@@ -9,7 +9,7 @@ from typing import Any
 from PIL import Image
 from PySide6.QtCore import QRect
 
-from usta.config import FULL_SCREEN_TEMP_PATH, PORTAL_ORIENTATION
+from usta.config import PORTAL_ORIENTATION
 from usta.core.exceptions import PortalCanceledError
 from usta.core.screenshot.base_screenshot import BaseScreenshot
 
@@ -58,8 +58,7 @@ CAPTURE_TIMEOUT_SECONDS = 1.0
 class PortalScreenshot(BaseScreenshot):
     """Long-lived screenshot engine based on Wayland/XDG Desktop Portal."""
 
-    def __init__(self, full_screen_path=FULL_SCREEN_TEMP_PATH):
-        self.full_screen_path = full_screen_path
+    def __init__(self):
         self._lock = threading.RLock()
         self._loop = asyncio.new_event_loop()
         self._bus = None
@@ -92,10 +91,13 @@ class PortalScreenshot(BaseScreenshot):
     def last_error(self):
         return self._last_error
 
-    def capture(self, rect: QRect, output_path: str, dpi_scale: float = 1.0) -> bool:
+    def capture_frame(
+        self, rect: QRect, image_path: str, dpi_scale: float = 1.0
+    ) -> Image.Image | None:
         """
         Opens the portal share permission and PipeWire/GStreamer stream on the first call.
-        On subsequent calls, saves the selected region from the latest frame in the open stream.
+        On subsequent calls, returns the selected region of the latest frame in the open stream.
+        Frames stay in memory; image_path is not used.
         """
         with self._lock:
             try:
@@ -112,7 +114,7 @@ class PortalScreenshot(BaseScreenshot):
                     self._start_gstreamer_pipeline()
                     self._started = True
 
-                return self._capture_current_frame(rect, output_path, dpi_scale)
+                return self._capture_current_frame(rect, dpi_scale)
             except PortalCanceledError:
                 logger.info("Portal selection was canceled by user.")
                 self.close()
@@ -123,7 +125,7 @@ class PortalScreenshot(BaseScreenshot):
                 traceback.print_exc()
                 self._print_gstreamer_bus_errors()
                 self.close()
-                return False
+                return None
 
     def close(self):
         """Closes the active GStreamer pipeline and portal session."""
@@ -452,11 +454,8 @@ class PortalScreenshot(BaseScreenshot):
         finally:
             buffer.unmap(map_info)
 
-    def _save_sample_region(
-        self, sample: Any, rect: QRect, output_path: str, dpi_scale: float
-    ) -> bool:
+    def _crop_sample_region(self, sample: Any, rect: QRect, dpi_scale: float) -> Image.Image | None:
         image = self._build_frame_image(sample)
-        self._save_image_atomically(image, self.full_screen_path)
         width, height = image.size
 
         x1 = max(0, int(rect.x() * dpi_scale))
@@ -465,29 +464,17 @@ class PortalScreenshot(BaseScreenshot):
         y2 = min(height, int((rect.y() + rect.height()) * dpi_scale))
 
         if x2 <= x1 or y2 <= y1:
-            return False
+            return None
 
-        crop = image.crop((x1, y1, x2, y2))
-        self._save_image_atomically(crop, output_path)
-        return True
+        return image.crop((x1, y1, x2, y2))
 
-    def _save_image_atomically(self, image: Image.Image, output_path: str) -> None:
-        output_dir = os.path.dirname(output_path)
-        if output_dir:
-            os.makedirs(output_dir, exist_ok=True)
-
-        output_ext = os.path.splitext(output_path)[1]
-        temp_path = f"{output_path}.tmp{output_ext}"
-        image.save(temp_path)
-        os.replace(temp_path, output_path)
-
-    def _capture_current_frame(self, rect: QRect, output_path: str, dpi_scale: float) -> bool:
+    def _capture_current_frame(self, rect: QRect, dpi_scale: float) -> Image.Image | None:
         sample = self._appsink.emit("try-pull-sample", int(CAPTURE_TIMEOUT_SECONDS * Gst.SECOND))
         if sample is None:
             logger.info("Waiting for Portal GStreamer sample...")
-            return False
+            return None
 
-        return self._save_sample_region(sample, rect, output_path, dpi_scale)
+        return self._crop_sample_region(sample, rect, dpi_scale)
 
     def __del__(self):
         try:

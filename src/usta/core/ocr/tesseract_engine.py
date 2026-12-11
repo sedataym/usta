@@ -4,6 +4,7 @@ import subprocess
 
 from usta.config import OCR_LANG_MAPPING
 from usta.core.ocr.base_ocr import BaseOCREngine
+from usta.core.ocr.image_input import ImageSource, to_png_bytes
 
 logger = logging.getLogger(__name__)
 
@@ -17,8 +18,10 @@ class TesseractEngine(BaseOCREngine):
         self.lang = mapping["tess"]
         logger.info(f"TesseractEngine: Language set to {self.lang}")
 
-    def read_text(self, image_path: str) -> str:
-        cfg = ["tesseract", image_path, "stdout", "--oem", "1", "--psm", "3", "-l", self.lang]
+    def read_text(self, image: ImageSource) -> str:
+        in_memory = not isinstance(image, str)
+        source = "stdin" if in_memory else image
+        cfg = ["tesseract", source, "stdout", "--oem", "1", "--psm", "3", "-l", self.lang]
 
         # Only add whitelist for English to avoid breaking other languages
         if self.lang == "eng":
@@ -30,8 +33,14 @@ class TesseractEngine(BaseOCREngine):
             )
 
         try:
-            result = subprocess.run(cfg, capture_output=True, text=True, check=True, timeout=15)
-            text = result.stdout
+            result = subprocess.run(
+                cfg,
+                input=to_png_bytes(image) if in_memory else None,
+                capture_output=True,
+                check=True,
+                timeout=15,
+            )
+            text = result.stdout.decode("utf-8", errors="replace")
 
             # Use a more inclusive regex that allows non-Latin characters
             # This allows common punctuation and spaces, plus any word character (including non-Latin)

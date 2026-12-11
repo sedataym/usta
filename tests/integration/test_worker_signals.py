@@ -57,7 +57,9 @@ class WorkerSignalsTests(unittest.TestCase):
         received = []
         worker.error_occurred.connect(received.append)
         capture = Mock()
-        capture.capture.side_effect = ScreenCapturePermissionError("Screen Recording unavailable")
+        capture.capture_frame.side_effect = ScreenCapturePermissionError(
+            "Screen Recording unavailable"
+        )
         worker.pipeline.capture_factory = lambda name: capture
         worker.pipeline.ocr_factory = Mock
         worker.pipeline.publisher = Mock()

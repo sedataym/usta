@@ -28,7 +28,7 @@ class PipelineLifecycleTests(unittest.TestCase):
 
         translator.translate_request.side_effect = translate
         capture = Mock()
-        capture.capture.return_value = True
+        capture.capture_frame.return_value = True
         ocr = Mock()
         ocr.read_result.return_value = Mock(text="hello")
         publisher = Mock()
@@ -97,7 +97,7 @@ class PipelinePermissionPromptTests(unittest.TestCase):
     def test_capture_backend_receives_permission_prompt_callback(self):
         captured = threading.Event()
         capture = Mock()
-        capture.capture.side_effect = lambda *args: captured.set() or False
+        capture.capture_frame.side_effect = lambda *args: captured.set() or False
         on_prompt = Mock()
         pipeline = Pipeline(
             ocr_factory=Mock,

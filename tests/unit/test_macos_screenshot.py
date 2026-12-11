@@ -2,6 +2,7 @@ import io
 import tempfile
 import unittest
 from contextlib import nullcontext
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -11,6 +12,7 @@ from PySide6.QtCore import QRect
 
 from usta.application.pipeline import Pipeline
 from usta.core.exceptions import ScreenCaptureError, ScreenCapturePermissionError
+from usta.core.screenshot.image_processor import ImageProcessor
 from usta.core.screenshot.macos_screenshot import MacOSScreenshot
 
 
@@ -46,7 +48,7 @@ class MacOSCaptureTests(unittest.TestCase):
         with patch.dict("sys.modules", modules):
             for _ in range(2):
                 with self.assertRaises(ScreenCapturePermissionError):
-                    engine.capture(QRect(0, 0, 40, 20), "unused")
+                    engine.capture_frame(QRect(0, 0, 40, 20), "unused")
         modules["Quartz"].CGRequestScreenCaptureAccess.assert_called_once()
         modules[
             "ScreenCaptureKit"
@@ -54,13 +56,11 @@ class MacOSCaptureTests(unittest.TestCase):
 
     def test_granted_access_captures_in_process_with_negative_coordinates_and_dpi(self):
         modules = self.native_modules()
-        with tempfile.TemporaryDirectory() as directory, patch.dict("sys.modules", modules):
-            output = Path(directory) / "capture.jpeg"
+        with patch.dict("sys.modules", modules):
             with patch("PIL.ImageGrab.grab", side_effect=AssertionError("external grab used")):
-                self.assertTrue(MacOSScreenshot().capture(QRect(-20, 30, 40, 20), str(output), 2))
-            with Image.open(output) as image:
-                self.assertEqual(image.size, (80, 40))
-                self.assertEqual(image.mode, "RGB")
+                image = MacOSScreenshot().capture_frame(QRect(-20, 30, 40, 20), "unused", 2)
+        self.assertEqual(image.size, (80, 40))
+        self.assertEqual(image.mode, "RGB")
         native_call = modules[
             "ScreenCaptureKit"
         ].SCScreenshotManager.captureImageInRect_completionHandler_
@@ -71,7 +71,7 @@ class MacOSCaptureTests(unittest.TestCase):
         error = SimpleNamespace(code=lambda: -3801, localizedDescription=lambda: "denied")
         with patch.dict("sys.modules", self.native_modules(error=error)):
             with self.assertRaises(ScreenCapturePermissionError):
-                MacOSScreenshot().capture(QRect(0, 0, 40, 20), "unused")
+                MacOSScreenshot().capture_frame(QRect(0, 0, 40, 20), "unused")
 
     def test_capture_timeout_stops_without_writing_a_late_frame(self):
         modules = self.native_modules()
@@ -83,11 +83,48 @@ class MacOSCaptureTests(unittest.TestCase):
             patch("usta.core.screenshot.macos_screenshot.threading.Event.wait", return_value=False),
         ):
             with self.assertRaises(ScreenCaptureError):
-                MacOSScreenshot().capture(QRect(0, 0, 40, 20), "unused")
+                MacOSScreenshot().capture_frame(QRect(0, 0, 40, 20), "unused")
+
+    def test_pipeline_hands_frames_to_ocr_without_writing_them_to_disk(self):
+        for engine_name, size in (("Apple Vision", (40, 20)), ("Tesseract", (180, 100))):
+            with self.subTest(engine=engine_name), tempfile.TemporaryDirectory() as directory:
+                seen = []
+
+                def read(frame):
+                    seen.append((frame, list(Path(directory).iterdir())))
+                    pipeline.stop()
+                    return Mock(text="")
+
+                errors = Mock(side_effect=lambda message: pipeline.stop())
+                pipeline = Pipeline(
+                    capture_factory=lambda name: MacOSScreenshot(),
+                    publisher=Mock(),
+                    image_path=str(Path(directory) / "snapshot.jpeg"),
+                    ocr_factory=lambda: Mock(read_result=read),
+                    on_translation=Mock(),
+                    on_error=errors,
+                    rect_factory=lambda values: QRect(0, 0, 40, 20),
+                    preprocess=ImageProcessor.preprocess_for_tesseract,
+                )
+                self.addCleanup(pipeline.close)
+                pipeline.configure(
+                    replace(pipeline.settings, ocr_engine=engine_name, dpi_scale=1.0)
+                )
+                pipeline.start()
+                with patch.dict("sys.modules", self.native_modules()):
+                    pipeline.run()
+                errors.assert_not_called()
+                frame, files = seen[0]
+                self.assertIsInstance(frame, Image.Image)
+                self.assertEqual(frame.size, size)
+                self.assertEqual(files, [])
+                self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_pipeline_stops_after_one_capture_permission_failure(self):
         capture = Mock()
-        capture.capture.side_effect = ScreenCapturePermissionError("Screen Recording unavailable")
+        capture.capture_frame.side_effect = ScreenCapturePermissionError(
+            "Screen Recording unavailable"
+        )
         errors = []
 
         def on_error(message):
@@ -107,7 +144,7 @@ class MacOSCaptureTests(unittest.TestCase):
         pipeline.start()
         pipeline.run()
         self.assertEqual(errors, ["Screen Recording unavailable"])
-        self.assertEqual(capture.capture.call_count, 1)
+        self.assertEqual(capture.capture_frame.call_count, 1)
         capture.close.assert_called_once()
 
 
@@ -175,11 +212,9 @@ class MacOSWindowCaptureTests(unittest.TestCase):
         modules, native = self.native_modules(windows=(3, 7))
         engine = MacOSScreenshot()
         engine.set_target_window(7)
-        with tempfile.TemporaryDirectory() as directory, patch.dict("sys.modules", modules):
-            output = Path(directory) / "capture.png"
+        with patch.dict("sys.modules", modules):
             for _ in range(2):
-                self.assertTrue(engine.capture(QRect(140, 90, 40, 20), str(output), 2))
-            with Image.open(output) as image:
+                image = engine.capture_frame(QRect(140, 90, 40, 20), "unused", 2)
                 self.assertEqual(image.size, (80, 40))
         native.sc_filter.alloc.return_value.initWithDisplay_includingWindows_.assert_called_once_with(
             native.display, [native.sc_windows[1]]
@@ -203,7 +238,7 @@ class MacOSWindowCaptureTests(unittest.TestCase):
         engine.set_target_window(7)
         with patch.dict("sys.modules", modules):
             with self.assertRaises(ScreenCaptureError):
-                engine.capture(QRect(0, 0, 40, 20), "unused")
+                engine.capture_frame(QRect(0, 0, 40, 20), "unused")
         native.manager.captureImageWithFilter_configuration_completionHandler_.assert_not_called()
 
     def test_clearing_the_window_returns_to_whole_screen_capture(self):
@@ -214,8 +249,8 @@ class MacOSWindowCaptureTests(unittest.TestCase):
         engine = MacOSScreenshot()
         engine.set_target_window(7)
         engine.set_target_window(None)
-        with tempfile.TemporaryDirectory() as directory, patch.dict("sys.modules", modules):
-            self.assertTrue(engine.capture(QRect(0, 0, 40, 20), str(Path(directory) / "c.png")))
+        with patch.dict("sys.modules", modules):
+            self.assertIsNotNone(engine.capture_frame(QRect(0, 0, 40, 20), "unused"))
         native.manager.captureImageInRect_completionHandler_.assert_called_once()
         native.manager.captureImageWithFilter_configuration_completionHandler_.assert_not_called()
 
@@ -256,10 +291,8 @@ class MacOSWindowCaptureTests(unittest.TestCase):
         self.assertEqual(windows[1].label, "Video  (800×600)")
 
     def test_pipeline_applies_selected_window_to_capture_engine(self):
-        from dataclasses import replace
-
         capture = Mock()
-        capture.capture.return_value = False
+        capture.capture_frame.return_value = False
         pipeline = Pipeline(
             capture_factory=lambda name: capture,
             publisher=Mock(),
@@ -270,7 +303,7 @@ class MacOSWindowCaptureTests(unittest.TestCase):
         )
         self.addCleanup(pipeline.close)
         pipeline.configure(replace(pipeline.settings, capture_window_id=42))
-        capture.capture.side_effect = lambda *args: pipeline.stop() or False
+        capture.capture_frame.side_effect = lambda *args: pipeline.stop() or False
         pipeline.start()
         pipeline.run()
         capture.set_target_window.assert_called_with(42)

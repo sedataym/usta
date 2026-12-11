@@ -166,15 +166,16 @@ class Pipeline:
                     if self._stopped.is_set():
                         break
                     started = time.perf_counter()
-                    if capture.capture(
+                    frame = capture.capture_frame(
                         self.rect_factory(settings.capture_rect),
                         self.image_path,
                         settings.dpi_scale,
-                    ):
+                    )
+                    if frame:
                         ocr_started = time.perf_counter()
                         if settings.ocr_engine == "Tesseract" and self.preprocess:
-                            self.preprocess(self.image_path, self.image_path)
-                        text = ocr.read_result(self.image_path).text
+                            frame = self.preprocess(frame)
+                        text = ocr.read_result(frame).text
                         ocr_seconds = time.perf_counter() - ocr_started
                         with self._lock:
                             if (

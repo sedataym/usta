@@ -62,6 +62,12 @@ class NativeVisionTests(unittest.TestCase):
                     text = executor.submit(engine.read_text, str(path)).result(timeout=15)
                     self.assertEqual(text, "USTA Vision Test 123")
 
+    def test_recognizes_english_from_memory(self):
+        image = Image.new("RGB", (900, 180), "white")
+        font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 60)
+        ImageDraw.Draw(image).text((35, 45), "USTA Vision Test 123", font=font, fill="black")
+        self.assertEqual(AppleVisionEngine().read_text(image), "USTA Vision Test 123")
+
     def test_korean_and_auto_recognize_korean(self):
         import Vision
 
