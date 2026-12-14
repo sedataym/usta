@@ -57,7 +57,9 @@ class WorkerSignalsTests(unittest.TestCase):
         received = []
         worker.error_occurred.connect(received.append)
         capture = Mock()
-        capture.capture.side_effect = ScreenCapturePermissionError("Screen Recording unavailable")
+        capture.capture_frame.side_effect = ScreenCapturePermissionError(
+            "Screen Recording unavailable"
+        )
         worker.pipeline.capture_factory = lambda name: capture
         worker.pipeline.ocr_factory = Mock
         worker.pipeline.publisher = Mock()
@@ -68,6 +70,30 @@ class WorkerSignalsTests(unittest.TestCase):
         self.assertFalse(producer.is_alive())
         self.app.processEvents()
         self.assertEqual(received, ["Screen Recording unavailable"])
+
+    def test_portal_failure_reaches_gui_as_capture_failure(self):
+        from unittest.mock import Mock
+
+        from usta.core.exceptions import PortalCaptureError
+
+        worker = OCRWorker()
+        self.addCleanup(worker.close)
+        failures, errors = [], []
+        worker.capture_failed.connect(failures.append)
+        worker.error_occurred.connect(errors.append)
+        capture = Mock()
+        capture.capture_frame.side_effect = PortalCaptureError("Portal screen capture failed")
+        worker.pipeline.capture_factory = lambda name: capture
+        worker.pipeline.ocr_factory = Mock
+        worker.pipeline.publisher = Mock()
+        worker.pipeline.start()
+        producer = threading.Thread(target=worker.pipeline.run)
+        producer.start()
+        producer.join(timeout=2)
+        self.assertFalse(producer.is_alive())
+        self.app.processEvents()
+        self.assertEqual(failures, ["Portal screen capture failed"])
+        self.assertEqual(errors, [])
 
     def test_queued_error_is_discarded_after_a_new_session_starts(self):
         worker = OCRWorker()

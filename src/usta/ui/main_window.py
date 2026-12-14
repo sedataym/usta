@@ -181,6 +181,7 @@ class ControlPanel(QWidget):
         layout.addWidget(self.btn_stop)
 
         self.worker.error_occurred.connect(self.overlay.show_error)
+        self.worker.capture_failed.connect(self.show_capture_failure)
         self.worker.new_translation.connect(self.overlay.update_text)
         self.worker.performance_update.connect(self.update_performance_bar)
         self.worker.timings_update.connect(self.status_tab.update_timings)
@@ -244,6 +245,15 @@ class ControlPanel(QWidget):
         self.show()
         self.raise_()
         self.activateWindow()
+
+    @Slot(str)
+    def show_capture_failure(self, text):
+        self.show_main_window()
+        QMessageBox.critical(
+            self,
+            _("Screen capture failed"),
+            f"{text}\n\n{_('Translation has been stopped.')}",
+        )
 
     @Slot(bool)
     def set_capture_permission_prompt(self, active):

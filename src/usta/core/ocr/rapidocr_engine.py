@@ -4,6 +4,7 @@ import os
 
 from usta.config import OCR_LANG_MAPPING
 from usta.core.ocr.base_ocr import BaseOCREngine
+from usta.core.ocr.image_input import ImageSource, to_bgr_array
 from usta.resource_paths import resource_path
 
 logger = logging.getLogger(__name__)
@@ -154,12 +155,12 @@ class RapidOCREngine(BaseOCREngine):
 
         return lines
 
-    def read_text(self, image_path: str) -> str:
+    def read_text(self, image: ImageSource) -> str:
         if not self._initialize():
             return ""
 
         try:
-            result = self.ocr(image_path)
+            result = self.ocr(to_bgr_array(image))
             lines = self._extract_lines(result)
             clean = " ".join(lines)
             return " ".join(clean.split()).strip().strip("_").rstrip(":")

@@ -18,6 +18,8 @@ class OCRWorker(QThread):
     translation_status = Signal(bool)
     running_status = Signal(bool)
     error_occurred = Signal(str)
+    # A capture failure that needs an alert; the pipeline has already stopped.
+    capture_failed = Signal(str)
     # True while a system screen-capture permission dialog is open (emitted off the GUI thread).
     capture_permission_prompt = Signal(bool)
     _translation_ready = Signal(object)
@@ -39,6 +41,7 @@ class OCRWorker(QThread):
             on_timings=self._queue_timings,
             on_translating=self.translation_status.emit,
             on_permission_prompt=self.capture_permission_prompt.emit,
+            on_capture_failed=self._queue_capture_failure,
             rect_factory=lambda values: QRect(*values),
             preprocess=ImageProcessor.preprocess_for_tesseract,
         )
@@ -52,7 +55,10 @@ class OCRWorker(QThread):
         self._translation_ready.emit((self.pipeline.session_id, text))
 
     def _queue_error(self, text):
-        self._error_ready.emit((self.pipeline.session_id, text))
+        self._error_ready.emit((self.pipeline.session_id, text, self.error_occurred))
+
+    def _queue_capture_failure(self, text):
+        self._error_ready.emit((self.pipeline.session_id, text, self.capture_failed))
 
     def _queue_timings(self, timings):
         self._timings_ready.emit((self.pipeline.session_id, timings))
@@ -71,10 +77,10 @@ class OCRWorker(QThread):
 
     @Slot(object)
     def _deliver_error(self, payload):
-        session, text = payload
+        session, text, signal = payload
         # Fatal capture errors belong to the just-stopped session as well.
         if session == self.pipeline.session_id:
-            self.error_occurred.emit(text)
+            signal.emit(text)
 
     @property
     def capture_rect(self):

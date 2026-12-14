@@ -227,14 +227,17 @@ class MacOSScreenshot(BaseScreenshot):
             )
         )
 
-    def capture(self, rect: QRect, output_path: str, dpi_scale: float = 1.0) -> bool:
+    def capture_frame(
+        self, rect: QRect, image_path: str, dpi_scale: float = 1.0
+    ) -> Image.Image | None:
+        """Return the frame in memory; macOS temporary folders live on disk."""
         if (
             rect.width() <= 0
             or rect.height() <= 0
             or not math.isfinite(dpi_scale)
             or dpi_scale <= 0
         ):
-            return False
+            return None
         try:
             frame = self._capture_region(rect)
             size = (
@@ -243,8 +246,7 @@ class MacOSScreenshot(BaseScreenshot):
             )
             if frame.size != size:
                 frame = frame.resize(size, Image.Resampling.LANCZOS)
-            frame.save(output_path)
-            return True
+            return frame
         except ScreenCaptureError:
             raise
         except Exception as exc:

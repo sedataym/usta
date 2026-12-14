@@ -15,7 +15,7 @@ class SpectacleScreenshot(BaseScreenshot):
     def __init__(self, full_screen_path=FULL_SCREEN_TEMP_PATH):
         self.full_screen_path = full_screen_path
 
-    def capture(self, rect: QRect, output_path: str, dpi_scale: float = 1.0) -> bool:
+    def capture_frame(self, rect: QRect, image_path: str, dpi_scale: float = 1.0) -> str | None:
         if os.path.exists(self.full_screen_path):
             os.remove(self.full_screen_path)
 
@@ -30,7 +30,7 @@ class SpectacleScreenshot(BaseScreenshot):
             )
 
             if not os.path.exists(self.full_screen_path):
-                return False
+                return None
 
             with Image.open(self.full_screen_path) as full_img:
                 # Apply DPI scaling to convert logical coordinates to physical pixels
@@ -39,8 +39,8 @@ class SpectacleScreenshot(BaseScreenshot):
                 x2 = min(full_img.width, int((rect.x() + rect.width()) * dpi_scale))
                 y2 = min(full_img.height, int((rect.y() + rect.height()) * dpi_scale))
                 crop = full_img.crop((x1, y1, x2, y2))
-                crop.save(output_path)
-            return True
+                crop.save(image_path)
+            return image_path
         except Exception as e:
             logger.error(f"Spectacle Capture Error: {e}")
-            return False
+            return None
