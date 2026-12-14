@@ -24,6 +24,7 @@
 ## Unreleased
 
 - macOS and Linux Portal: keep captured frames in memory and pass them directly to OCR instead of writing temporary files. Spectacle still captures to a temporary file.
+- Linux: when Portal is selected, USTA no longer switches to Spectacle on its own; a Portal capture error stops translation and opens an error dialog instead of retrying silently.
 - Package the application as `usta`, including OCR models and translation catalogs.
 - Consolidate dependency/version declarations and optional Paddle support.
 - Preserve legacy settings/presets while migrating to atomic, versioned JSON.

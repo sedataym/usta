@@ -13,14 +13,35 @@ from usta.core.screenshot.screenshot_factory import ScreenshotFactory
 
 
 class ScreenshotContracts(unittest.TestCase):
-    def test_linux_portal_unavailable_preserves_spectacle_fallback(self):
-        from usta.core.screenshot.spectacle_screenshot import SpectacleScreenshot
-
+    def test_linux_unavailable_portal_is_not_replaced_by_spectacle(self):
         with (
             patch("platform.system", return_value="Linux"),
             patch.object(PortalScreenshot, "is_available", return_value=False),
         ):
-            self.assertIsInstance(ScreenshotFactory.get_engine("Portal"), SpectacleScreenshot)
+            engine = ScreenshotFactory.get_engine("Portal")
+        self.addCleanup(engine._loop.close)
+        self.assertIsInstance(engine, PortalScreenshot)
+
+    def test_linux_uses_spectacle_only_when_selected(self):
+        from usta.core.screenshot.spectacle_screenshot import SpectacleScreenshot
+
+        with patch("platform.system", return_value="Linux"):
+            self.assertIsInstance(ScreenshotFactory.get_engine("Spectacle"), SpectacleScreenshot)
+
+    def test_portal_failure_is_fatal_and_releases_the_session(self):
+        from usta.core.exceptions import PortalCaptureError
+
+        engine = PortalScreenshot()
+        self.addCleanup(engine._loop.close)
+        failure = RuntimeError("PyGObject/GStreamer Python module was not found.")
+        with (
+            patch.object(engine, "_ensure_dependencies", side_effect=failure),
+            patch.object(engine, "close") as close,
+        ):
+            with self.assertRaises(PortalCaptureError) as raised:
+                engine.capture_frame(QRect(0, 0, 100, 50), "unused")
+        self.assertIn("PyGObject/GStreamer Python module was not found.", str(raised.exception))
+        close.assert_called_once()
 
     def test_spectacle_hands_over_the_path_of_the_written_region(self):
         from usta.core.screenshot.spectacle_screenshot import SpectacleScreenshot

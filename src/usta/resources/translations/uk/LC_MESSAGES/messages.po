@@ -347,3 +347,9 @@ msgstr "Час показу тексту оверлею:"
 #: src/usta/ui/tabs/appearance_tab.py
 msgid " s"
 msgstr " с"
+
+msgid "Screen capture failed"
+msgstr "Не вдалося захопити екран"
+
+msgid "Translation has been stopped."
+msgstr "Переклад зупинено."

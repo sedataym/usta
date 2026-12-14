@@ -9,7 +9,7 @@ from copy import deepcopy
 from usta.application.results import PerformanceTimings, TranslationRequest
 from usta.application.settings import AppSettings
 from usta.config import get_language_code
-from usta.core.exceptions import PortalCanceledError, ScreenCaptureError
+from usta.core.exceptions import PortalCanceledError, PortalCaptureError, ScreenCaptureError
 from usta.core.ocr.ocr_manager import OCRManager
 from usta.core.translation.translator_manager import TranslatorManager
 
@@ -35,6 +35,7 @@ class Pipeline:
         on_timings=lambda value: None,
         on_translating=lambda value: None,
         on_permission_prompt=lambda active: None,
+        on_capture_failed=None,
     ):
         self.capture_factory = capture_factory
         self.publisher = publisher
@@ -49,6 +50,8 @@ class Pipeline:
         self.on_timings = on_timings
         self.on_translating = on_translating
         self.on_permission_prompt = on_permission_prompt
+        # Capture failures the user must be alerted to; plain errors if unset.
+        self.on_capture_failed = on_capture_failed or on_error
         self._settings = AppSettings()
         self._lock = threading.RLock()
         self._stopped = threading.Event()
@@ -200,6 +203,9 @@ class Pipeline:
                                 )
                                 last_text = text
                                 self.on_translating(True)
+                except PortalCaptureError as exc:
+                    self.stop()
+                    self.on_capture_failed(str(exc))
                 except ScreenCaptureError as exc:
                     self.stop()
                     self.on_error(str(exc))

@@ -10,7 +10,7 @@ from PIL import Image
 from PySide6.QtCore import QRect
 
 from usta.config import PORTAL_ORIENTATION
-from usta.core.exceptions import PortalCanceledError
+from usta.core.exceptions import PortalCanceledError, PortalCaptureError
 from usta.core.screenshot.base_screenshot import BaseScreenshot
 
 logger = logging.getLogger(__name__)
@@ -125,7 +125,7 @@ class PortalScreenshot(BaseScreenshot):
                 traceback.print_exc()
                 self._print_gstreamer_bus_errors()
                 self.close()
-                return None
+                raise PortalCaptureError(f"Portal screen capture failed: {exc}") from exc
 
     def close(self):
         """Closes the active GStreamer pipeline and portal session."""

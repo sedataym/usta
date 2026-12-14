@@ -117,3 +117,29 @@ class PipelinePermissionPromptTests(unittest.TestCase):
         thread.join(2)
         pipeline.close()
         capture.set_permission_prompt_handler.assert_called_with(on_prompt)
+
+
+class PipelineCaptureFailureTests(unittest.TestCase):
+    def test_portal_failure_stops_and_is_reported_for_an_alert(self):
+        from usta.core.exceptions import PortalCaptureError
+
+        capture = Mock()
+        capture.capture_frame.side_effect = PortalCaptureError("Portal screen capture failed")
+        failed, errors = Mock(), Mock()
+        pipeline = Pipeline(
+            ocr_factory=Mock,
+            capture_factory=lambda name: capture,
+            translator_factory=Mock,
+            publisher=Mock(),
+            on_translation=Mock(),
+            on_error=errors,
+            on_capture_failed=failed,
+            image_path="unused",
+        )
+        self.addCleanup(pipeline.close)
+        pipeline.start()
+        pipeline.run()
+        self.assertTrue(pipeline.is_stopped)
+        self.assertEqual(capture.capture_frame.call_count, 1)
+        failed.assert_called_once_with("Portal screen capture failed")
+        errors.assert_not_called()
