@@ -28,7 +28,10 @@ def prepare_paths(paths: RuntimePaths) -> None:
 
 
 class CaptureWorkspace:
-    """Only this object's files are removed during cleanup."""
+    """Private folder for Spectacle captures; other backends keep frames in memory.
+
+    Only this object's files are removed during cleanup.
+    """
 
     def __init__(self):
         base = resolve_paths().capture_dir

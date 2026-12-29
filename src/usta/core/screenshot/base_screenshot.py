@@ -1,13 +1,19 @@
 from abc import ABC, abstractmethod
 
+from PIL import Image
 from PySide6.QtCore import QRect
 
 
 class BaseScreenshot(ABC):
     @abstractmethod
-    def capture(self, rect: QRect, output_path: str, dpi_scale: float = 1.0) -> bool:
-        """Captures a screenshot of the specified region, applying DPI scaling if needed."""
-        pass
+    def capture_frame(
+        self, rect: QRect, image_path: str, dpi_scale: float = 1.0
+    ) -> str | Image.Image | None:
+        """Capture a region, applying DPI scaling if needed; None means no frame yet.
+
+        In-memory backends return the image and never touch image_path; Spectacle,
+        which can only capture to a file, writes there and returns the path.
+        """
 
     def set_target_window(self, window_id: int | None) -> None:
         """Restrict capture to one window; None captures everything on screen."""

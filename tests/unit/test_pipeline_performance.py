@@ -26,7 +26,7 @@ class PipelinePerformanceTests(unittest.TestCase):
     def make_pipeline(self):
         clock = [0.0]
         capture = Mock()
-        capture.capture.side_effect = lambda *args: clock.__setitem__(0, 0.2) or True
+        capture.capture_frame.side_effect = lambda *args: clock.__setitem__(0, 0.2) or True
         ocr = Mock()
 
         def read(path):

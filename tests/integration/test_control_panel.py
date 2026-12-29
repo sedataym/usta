@@ -42,6 +42,17 @@ class ControlPanelTests(unittest.TestCase):
         self.panel = ControlPanel()
         self.addCleanup(lambda: self.panel.request_quit())
 
+    def test_capture_failure_opens_an_alert_over_the_shown_panel(self):
+        self.panel.hide_main_window()
+        with mock.patch("usta.ui.main_window.QMessageBox.critical") as critical:
+            self.panel.worker.capture_failed.emit("Portal screen capture failed")
+        self.assertTrue(self.panel.isVisible())
+        critical.assert_called_once()
+        parent, title, text = critical.call_args.args
+        self.assertIs(parent, self.panel)
+        self.assertEqual(title, "Screen capture failed")
+        self.assertIn("Portal screen capture failed", text)
+
     def test_startup_tray_hint_expires_without_hiding_windows_or_tray(self):
         tray = self.panel.tray
         self.panel.overlay.show()

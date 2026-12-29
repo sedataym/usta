@@ -331,3 +331,9 @@ msgstr "Overlay Metin Süresi:"
 #: src/usta/ui/tabs/appearance_tab.py
 msgid " s"
 msgstr " sn"
+
+msgid "Screen capture failed"
+msgstr "Ekran görüntüsü alınamadı"
+
+msgid "Translation has been stopped."
+msgstr "Çeviri durduruldu."

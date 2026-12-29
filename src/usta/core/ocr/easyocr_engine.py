@@ -3,6 +3,7 @@ import warnings
 
 from usta.config import OCR_LANG_MAPPING
 from usta.core.ocr.base_ocr import BaseOCREngine
+from usta.core.ocr.image_input import ImageSource, to_bgr_array
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +25,7 @@ class EasyOCREngine(BaseOCREngine):
             self.reader = None  # Trigger re-initialization on next read
             logger.info(f"EasyOCREngine: Languages scheduled for update: {self.current_langs}")
 
-    def read_text(self, image_path: str) -> str:
+    def read_text(self, image: ImageSource) -> str:
         if self.reader is None:
             import easyocr
 
@@ -47,7 +48,7 @@ class EasyOCREngine(BaseOCREngine):
                         category=UserWarning,
                         module=r"torch\.utils\.data\.dataloader",
                     )
-                res = self.reader.readtext(image_path)
+                res = self.reader.readtext(to_bgr_array(image))
             clean = " ".join([r[1] for r in res])
             return " ".join(clean.split()).strip().strip("_").rstrip(":")
         except Exception as e:
